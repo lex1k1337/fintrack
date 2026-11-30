@@ -7,7 +7,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>FinTrack — Учёт личных финансов</title>
-  <link rel="stylesheet" href="styles.css?v=1.4.1" />
+  <link rel="stylesheet" href="styles.css?v=1.5" />
 </head>
 <body>
   <div class="app-shell">
@@ -17,7 +17,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v1.4.1</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v1.5</span></div>
         </div>
       </div>
 
@@ -115,7 +115,12 @@
 
           <div class="card">
             <div class="card-header">
-              <h2>Динамика по месяцам</h2>
+              <h2>Динамика</h2>
+              <div class="segmented" id="barMode">
+                <button class="seg-btn" data-bar-mode="week">Неделя</button>
+                <button class="seg-btn" data-bar-mode="month">Месяц</button>
+                <button class="seg-btn active" data-bar-mode="months">Месяцы</button>
+              </div>
               <div class="legend-inline">
                 <span class="dot income"></span> Доходы
                 <span class="dot expense"></span> Расходы
@@ -206,7 +211,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v1.4.1</span>
+              <span class="badge app-ver">v1.5</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -433,8 +438,8 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="local_db.js?v=1.4.1"></script>
-  <script src="app.js?v=1.4.1"></script>
+  <script src="local_db.js?v=1.5"></script>
+  <script src="app.js?v=1.5"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

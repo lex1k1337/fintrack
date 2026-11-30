@@ -174,6 +174,51 @@
         expense: Math.round(m.expense * 100) / 100,
       }));
 
+    const dailyMap = new Map();
+    for (const t of db.transactions) {
+      if (t.type !== "income" && t.type !== "expense") continue;
+      if (!dailyMap.has(t.date)) dailyMap.set(t.date, { income: 0, expense: 0 });
+      const e = dailyMap.get(t.date);
+      if (t.type === "income") e.income += t.amount;
+      else e.expense += t.amount;
+    }
+
+    const pad = (n) => String(n).padStart(2, "0");
+    const toISO = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+    const buildDaily = (startD, endD) => {
+      const res = [];
+      const cur = new Date(startD.getFullYear(), startD.getMonth(), startD.getDate());
+      const end = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate());
+      while (cur <= end) {
+        const iso = toISO(cur);
+        const vals = dailyMap.get(iso) || { income: 0, expense: 0 };
+        res.push({
+          date: iso,
+          income: Math.round(vals.income * 100) / 100,
+          expense: Math.round(vals.expense * 100) / 100,
+        });
+        cur.setDate(cur.getDate() + 1);
+      }
+      return res;
+    };
+
+    const today = new Date();
+    const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+    const daily_week = buildDaily(weekStart, today);
+
+    let mStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29);
+    let mEnd = today;
+    if (from && to) {
+      const df = new Date(from + "T00:00:00");
+      const dtTo = new Date(to + "T00:00:00");
+      const diffDays = Math.round((dtTo - df) / 86400000);
+      if (!Number.isNaN(diffDays) && diffDays >= 0 && diffDays <= 45) {
+        mStart = df;
+        mEnd = dtTo;
+      }
+    }
+    const daily_month = buildDaily(mStart, mEnd);
+
     const accounts = computeAccounts(db);
     const total_balance = Math.round(accounts.reduce((s, a) => s + a.balance, 0) * 100) / 100;
 
@@ -187,6 +232,8 @@
       expense_by_category,
       income_by_category,
       monthly,
+      daily_week,
+      daily_month,
     };
   }
 

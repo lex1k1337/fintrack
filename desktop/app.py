@@ -560,6 +560,55 @@ class FinanceDB:
             ).fetchall()
             monthly = [dict(r) for r in reversed(monthly_rows)]
 
+            today = dt.date.today()
+            week_start = (today - dt.timedelta(days=6)).isoformat()
+            week_end = today.isoformat()
+
+            if date_from and date_to:
+                try:
+                    df = dt.date.fromisoformat(date_from)
+                    dt_to = dt.date.fromisoformat(date_to)
+                    if 0 <= (dt_to - df).days <= 45:
+                        m_start, m_end = df, dt_to
+                    else:
+                        m_end = today
+                        m_start = today - dt.timedelta(days=29)
+                except ValueError:
+                    m_end = today
+                    m_start = today - dt.timedelta(days=29)
+            else:
+                m_end = today
+                m_start = today - dt.timedelta(days=29)
+
+            daily_min = min(week_start, m_start.isoformat())
+            daily_max = max(week_end, m_end.isoformat())
+            daily_rows = conn.execute(
+                """
+                SELECT
+                    date,
+                    ROUND(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 2) AS income,
+                    ROUND(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 2) AS expense
+                FROM transactions
+                WHERE type IN ('income', 'expense') AND date >= ? AND date <= ?
+                GROUP BY date
+                """,
+                (daily_min, daily_max),
+            ).fetchall()
+            daily_map = {r["date"]: {"income": float(r["income"]), "expense": float(r["expense"])} for r in daily_rows}
+
+            def build_daily_series(start_d: dt.date, end_d: dt.date) -> list[dict[str, Any]]:
+                res = []
+                cur = start_d
+                while cur <= end_d:
+                    iso = cur.isoformat()
+                    vals = daily_map.get(iso, {"income": 0.0, "expense": 0.0})
+                    res.append({"date": iso, "income": vals["income"], "expense": vals["expense"]})
+                    cur += dt.timedelta(days=1)
+                return res
+
+            daily_week = build_daily_series(today - dt.timedelta(days=6), today)
+            daily_month = build_daily_series(m_start, m_end)
+
         accounts = self.list_accounts()
         total_balance = round(sum(a["balance"] for a in accounts), 2)
 
@@ -573,6 +622,8 @@ class FinanceDB:
             "expense_by_category": expense_by_cat,
             "income_by_category": income_by_cat,
             "monthly": monthly,
+            "daily_week": daily_week,
+            "daily_month": daily_month,
         }
 
     # ---------- Export / Import / Demo ----------

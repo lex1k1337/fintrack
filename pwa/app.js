@@ -6,6 +6,7 @@ const state = {
   transactions: [],
   activeTab: "dashboard",
   donutMode: "expense",
+  barMode: "months",
   period: "this_month",
   dateFrom: "",
   dateTo: "",
@@ -221,13 +222,20 @@ function renderDonut() {
 
 function renderBarChart() {
   const wrap = $("barChartContainer");
-  const months = state.summary?.monthly || [];
-  if (months.length === 0) {
-    wrap.innerHTML = `<div class="empty-state">Добавьте операции, чтобы увидеть динамику по месяцам</div>`;
+  const mode = state.barMode || "months";
+  const items =
+    mode === "week"
+      ? state.summary?.daily_week || []
+      : mode === "month"
+      ? state.summary?.daily_month || []
+      : state.summary?.monthly || [];
+
+  if (items.length === 0) {
+    wrap.innerHTML = `<div class="empty-state">Добавьте операции, чтобы увидеть динамику</div>`;
     return;
   }
 
-  const maxVal = Math.max(1, ...months.flatMap((m) => [m.income, m.expense]));
+  const maxVal = Math.max(1, ...items.flatMap((m) => [m.income, m.expense]));
   const width = 560;
   const height = 210;
   const padL = 12;
@@ -235,8 +243,9 @@ function renderBarChart() {
   const padT = 18;
   const padB = 28;
   const plotH = height - padT - padB;
-  const groupW = (width - padL - padR) / months.length;
-  const barW = Math.min(20, Math.max(8, groupW * 0.28));
+  const groupW = (width - padL - padR) / items.length;
+  const barW = Math.min(20, Math.max(3, groupW * 0.3));
+  const gap = mode === "month" ? 1 : 2;
 
   const gridLines = [0.25, 0.5, 0.75, 1]
     .map((f) => {
@@ -245,22 +254,36 @@ function renderBarChart() {
     })
     .join("");
 
-  const bars = months
+  const bars = items
     .map((m, i) => {
       const centerX = padL + groupW * i + groupW / 2;
-      const incH = (m.income / maxVal) * plotH;
-      const expH = (m.expense / maxVal) * plotH;
+      const incH = m.income > 0 ? Math.max(3, (m.income / maxVal) * plotH) : 0;
+      const expH = m.expense > 0 ? Math.max(3, (m.expense / maxVal) * plotH) : 0;
       const incY = padT + plotH - incH;
       const expY = padT + plotH - expH;
-      const [, mm] = m.month.split("-");
-      const label = MONTHS_RU[Number(mm) - 1] || m.month;
+
+      let titleKey = m.month || m.date;
+      let label = "";
+      if (mode === "months") {
+        const [, mm] = m.month.split("-");
+        label = MONTHS_RU[Number(mm) - 1] || m.month;
+      } else if (mode === "week") {
+        const [, mm, dd] = m.date.split("-");
+        label = `${dd}.${mm}`;
+      } else {
+        const [, , dd] = m.date.split("-");
+        const dayNum = Number(dd);
+        if (dayNum === 1 || dayNum % 5 === 0 || i === items.length - 1) {
+          label = String(dayNum);
+        }
+      }
 
       return `
         <g>
-          <title>${m.month}: Доход ${fmtMoney(m.income)}, Расход ${fmtMoney(m.expense)}</title>
-          <rect x="${centerX - barW - 2}" y="${incY}" width="${barW}" height="${Math.max(2, incH)}" rx="4" fill="var(--income)" />
-          <rect x="${centerX + 2}" y="${expY}" width="${barW}" height="${Math.max(2, expH)}" rx="4" fill="var(--expense)" />
-          <text x="${centerX}" y="${height - 8}" text-anchor="middle" fill="var(--text-muted)" font-size="11">${label}</text>
+          <title>${titleKey}: Доход ${fmtMoney(m.income)}, Расход ${fmtMoney(m.expense)}</title>
+          ${incH > 0 ? `<rect x="${centerX - barW - gap / 2}" y="${incY}" width="${barW}" height="${incH}" rx="3" fill="var(--income)" />` : ""}
+          ${expH > 0 ? `<rect x="${centerX + gap / 2}" y="${expY}" width="${barW}" height="${expH}" rx="3" fill="var(--expense)" />` : ""}
+          ${label ? `<text x="${centerX}" y="${height - 8}" text-anchor="middle" fill="var(--text-muted)" font-size="11">${label}</text>` : ""}
         </g>`;
     })
     .join("");
@@ -615,6 +638,16 @@ function initEvents() {
       document.querySelectorAll("#donutMode .seg-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       renderDonut();
+    });
+  });
+
+  // Bar chart mode toggle
+  document.querySelectorAll("#barMode .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.barMode = btn.dataset.barMode;
+      document.querySelectorAll("#barMode .seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderBarChart();
     });
   });
 
