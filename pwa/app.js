@@ -363,13 +363,29 @@ function renderTransactions() {
     return;
   }
 
+  const dayTotals = new Map();
+  for (const t of txs) {
+    if (!dayTotals.has(t.date)) dayTotals.set(t.date, { income: 0, expense: 0 });
+    const d = dayTotals.get(t.date);
+    if (t.type === "income") d.income += t.amount;
+    else if (t.type === "expense") d.expense += t.amount;
+  }
+
   let html = "";
   let lastDate = "";
   const isDateSorted = (state.filters.sort || "date_desc").startsWith("date_");
   for (const t of txs) {
     if (isDateSorted && t.date !== lastDate) {
       lastDate = t.date;
-      html += `<div class="tx-date-header">${esc(formatDateHeading(t.date))}</div>`;
+      const dt = dayTotals.get(t.date) || { income: 0, expense: 0 };
+      const parts = [];
+      if (dt.income > 0) parts.push(`<span style="color:var(--income)">+${fmtMoney(dt.income)}</span>`);
+      if (dt.expense > 0) parts.push(`<span style="color:var(--expense)">−${fmtMoney(dt.expense)}</span>`);
+      html += `
+        <div class="tx-date-header">
+          <span>${esc(formatDateHeading(t.date))}</span>
+          ${parts.length ? `<span class="tx-day-totals">${parts.join("")}</span>` : ""}
+        </div>`;
     }
     html += txRowHtml(t);
   }

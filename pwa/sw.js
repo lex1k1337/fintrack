@@ -1,4 +1,4 @@
-const CACHE_NAME = "fintrack-pwa-v4";
+const CACHE_NAME = "fintrack-pwa-v5";
 const ASSETS = [
   "./",
   "./index.html",

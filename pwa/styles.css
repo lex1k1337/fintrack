@@ -571,11 +571,21 @@ html, body {
 }
 
 .tx-date-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
   margin: 10px 0 4px;
-  padding-left: 4px;
+  padding: 0 12px 0 4px;
+}
+
+.tx-day-totals {
+  display: flex;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
 }
 
 .tx-row {

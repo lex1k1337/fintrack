@@ -363,13 +363,29 @@ function renderTransactions() {
     return;
   }
 
+  const dayTotals = new Map();
+  for (const t of txs) {
+    if (!dayTotals.has(t.date)) dayTotals.set(t.date, { income: 0, expense: 0 });
+    const d = dayTotals.get(t.date);
+    if (t.type === "income") d.income += t.amount;
+    else if (t.type === "expense") d.expense += t.amount;
+  }
+
   let html = "";
   let lastDate = "";
   const isDateSorted = (state.filters.sort || "date_desc").startsWith("date_");
   for (const t of txs) {
     if (isDateSorted && t.date !== lastDate) {
       lastDate = t.date;
-      html += `<div class="tx-date-header">${esc(formatDateHeading(t.date))}</div>`;
+      const dt = dayTotals.get(t.date) || { income: 0, expense: 0 };
+      const parts = [];
+      if (dt.income > 0) parts.push(`<span style="color:var(--income)">+${fmtMoney(dt.income)}</span>`);
+      if (dt.expense > 0) parts.push(`<span style="color:var(--expense)">−${fmtMoney(dt.expense)}</span>`);
+      html += `
+        <div class="tx-date-header">
+          <span>${esc(formatDateHeading(t.date))}</span>
+          ${parts.length ? `<span class="tx-day-totals">${parts.join("")}</span>` : ""}
+        </div>`;
     }
     html += txRowHtml(t);
   }
@@ -858,6 +874,13 @@ function initEvents() {
     }
   }
 
+  const setSyncStatus = (msg, isError = false) => {
+    const el = $("syncStatus");
+    if (!el) return;
+    el.textContent = msg;
+    el.style.color = isError ? "var(--expense)" : "var(--text-muted)";
+  };
+
   $("btnSyncSave").addEventListener("click", async () => {
     try {
       await api("/api/settings", {
@@ -868,9 +891,11 @@ function initEvents() {
           gist_autosync: $("settingGistAutosync").checked ? "true" : "false",
         }),
       });
+      setSyncStatus("Настройки сохранены.");
       toast("Настройки синхронизации сохранены", "success");
       await refreshAll();
     } catch (err) {
+      setSyncStatus(err.message, true);
       toast(err.message, "error");
     }
   });
@@ -885,12 +910,15 @@ function initEvents() {
           gist_autosync: $("settingGistAutosync").checked ? "true" : "false",
         }),
       });
+      setSyncStatus("Выгрузка в облако...");
       toast("Выгрузка в облако...", "info");
       const res = await api("/api/sync/push", { method: "POST" });
+      setSyncStatus(`Выгружено в Gist (${res.gist_id})`);
       toast("Успешно выгружено в GitHub Gist", "success");
       if (res.gist_id) $("settingGistId").value = res.gist_id;
       await refreshAll();
     } catch (err) {
+      setSyncStatus(`Ошибка: ${err.message}`, true);
       toast(err.message, "error");
     }
   });
@@ -905,11 +933,14 @@ function initEvents() {
           gist_autosync: $("settingGistAutosync").checked ? "true" : "false",
         }),
       });
+      setSyncStatus("Загрузка из облака...");
       toast("Загрузка из облака...", "info");
       const res = await api("/api/sync/pull", { method: "POST" });
+      setSyncStatus(`Загружено операций: ${res.imported.transactions}`);
       toast(`Загружено операций: ${res.imported.transactions}`, "success");
       await refreshAll();
     } catch (err) {
+      setSyncStatus(`Ошибка: ${err.message}`, true);
       toast(err.message, "error");
     }
   });
