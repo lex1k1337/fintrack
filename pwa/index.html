@@ -7,7 +7,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>FinTrack — Учёт личных финансов</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=1.4.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -17,7 +17,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v1.4</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v1.4.1</span></div>
         </div>
       </div>
 
@@ -206,7 +206,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v1.4</span>
+              <span class="badge app-ver">v1.4.1</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -433,8 +433,8 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="local_db.js"></script>
-  <script src="app.js"></script>
+  <script src="local_db.js?v=1.4.1"></script>
+  <script src="app.js?v=1.4.1"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
