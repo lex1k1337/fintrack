@@ -519,10 +519,48 @@ html, body {
 .dot.expense { background: var(--expense); }
 
 .bar-chart-wrap {
+  position: relative;
   min-height: 210px;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.bar-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.bar-hit:hover {
+  fill: rgba(148, 163, 184, 0.08);
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 8px;
+  transform: translateX(-50%);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 11px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  z-index: 20;
+  min-width: 145px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-tooltip-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+  color: var(--text);
+}
+
+.chart-tooltip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 /* Dashboard Bottom */

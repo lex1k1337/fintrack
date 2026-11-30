@@ -278,17 +278,48 @@ function renderBarChart() {
         }
       }
 
+      const leftX = padL + groupW * i;
+      const pctX = ((centerX / width) * 100).toFixed(2);
+      const niceDate = m.date ? m.date.split("-").reverse().join(".") : `${label} ${m.month.slice(0, 4)}`;
+
       return `
         <g>
-          <title>${titleKey}: Доход ${fmtMoney(m.income)}, Расход ${fmtMoney(m.expense)}</title>
           ${incH > 0 ? `<rect x="${centerX - barW - gap / 2}" y="${incY}" width="${barW}" height="${incH}" rx="3" fill="var(--income)" />` : ""}
           ${expH > 0 ? `<rect x="${centerX + gap / 2}" y="${expY}" width="${barW}" height="${expH}" rx="3" fill="var(--expense)" />` : ""}
           ${label ? `<text x="${centerX}" y="${height - 8}" text-anchor="middle" fill="var(--text-muted)" font-size="11">${label}</text>` : ""}
+          <rect class="bar-hit" x="${leftX}" y="${padT}" width="${groupW}" height="${plotH}" rx="4"
+            data-tip-title="${esc(niceDate)}" data-tip-inc="${m.income}" data-tip-exp="${m.expense}" data-tip-x="${pctX}" />
         </g>`;
     })
     .join("");
 
-  wrap.innerHTML = `<svg viewBox="0 0 ${width} ${height}" style="width:100%;height:auto">${gridLines}${bars}</svg>`;
+  wrap.innerHTML = `
+    <svg viewBox="0 0 ${width} ${height}" style="width:100%;height:auto">${gridLines}${bars}</svg>
+    <div class="chart-tooltip hidden" id="barTooltip"></div>
+  `;
+
+  const tip = $("barTooltip");
+  const showTip = (el) => {
+    const title = el.dataset.tipTitle;
+    const inc = Number(el.dataset.tipInc || 0);
+    const exp = Number(el.dataset.tipExp || 0);
+    const xPct = Math.min(84, Math.max(16, Number(el.dataset.tipX || 50)));
+    tip.style.left = `${xPct}%`;
+    tip.innerHTML = `
+      <div class="chart-tooltip-title">${esc(title)}</div>
+      <div class="chart-tooltip-row"><span class="muted">Доходы:</span><span style="color:var(--income);font-weight:600">+${fmtMoney(inc)}</span></div>
+      <div class="chart-tooltip-row"><span class="muted">Расходы:</span><span style="color:var(--expense);font-weight:600">−${fmtMoney(exp)}</span></div>
+    `;
+    tip.classList.remove("hidden");
+  };
+  wrap.querySelectorAll(".bar-hit").forEach((rect) => {
+    rect.addEventListener("mouseenter", () => showTip(rect));
+    rect.addEventListener("click", (e) => {
+      e.stopPropagation();
+      showTip(rect);
+    });
+  });
+  wrap.addEventListener("mouseleave", () => tip.classList.add("hidden"));
 }
 
 function renderBudgets() {
