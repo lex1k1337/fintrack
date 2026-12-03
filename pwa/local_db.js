@@ -74,8 +74,13 @@
         }
       }
       for (const d of db.debts || []) {
-        if (Number(d.account_id) === a.id) delta -= Number(d.amount || 0);
-        if (d.settled && Number(d.settled_account_id) === a.id) delta += Number(d.amount || 0);
+        const dir = d.direction || "owed_to_me";
+        if (Number(d.account_id) === a.id) {
+          delta += dir === "i_owe" ? Number(d.amount || 0) : -Number(d.amount || 0);
+        }
+        if (d.settled && Number(d.settled_account_id) === a.id) {
+          delta += dir === "i_owe" ? -Number(d.amount || 0) : Number(d.amount || 0);
+        }
       }
       return { ...a, balance: Math.round((Number(a.initial_balance || 0) + delta) * 100) / 100 };
     });
@@ -428,17 +433,19 @@
       }
       if (method === "POST" && path === "/api/debts") {
         const person = String(body.person || "").trim().slice(0, 100);
-        if (!person) throw new Error("Укажите, кто должен.");
+        if (!person) throw new Error("Укажите имя.");
         const amount = Math.round(Number(body.amount || 0) * 100) / 100;
         if (!amount || amount <= 0) throw new Error("Сумма долга должна быть больше нуля.");
         const date = String(body.date || "").trim();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Некорректная дата.");
+        const direction = body.direction === "i_owe" ? "i_owe" : "owed_to_me";
         const debt = {
           id: db.nextId.debts++,
           person,
           amount,
           date,
           note: String(body.note || "").trim().slice(0, 300),
+          direction,
           account_id: body.account_id ? Number(body.account_id) : null,
           settled: Boolean(body.settled),
           settled_account_id: body.settled && body.settled_account_id ? Number(body.settled_account_id) : null,
@@ -454,7 +461,7 @@
         if (!debt) throw new Error("Запись о долге не найдена.");
         if (body.person !== undefined) {
           const p = String(body.person || "").trim().slice(0, 100);
-          if (!p) throw new Error("Укажите, кто должен.");
+          if (!p) throw new Error("Укажите имя.");
           debt.person = p;
         }
         if (body.amount !== undefined) {
@@ -464,6 +471,7 @@
         }
         if (body.date !== undefined) debt.date = String(body.date).trim();
         if (body.note !== undefined) debt.note = String(body.note || "").trim().slice(0, 300);
+        if (body.direction !== undefined) debt.direction = body.direction === "i_owe" ? "i_owe" : "owed_to_me";
         if (body.account_id !== undefined) debt.account_id = body.account_id ? Number(body.account_id) : null;
         if (body.settled !== undefined) {
           debt.settled = Boolean(body.settled);

@@ -240,8 +240,24 @@ class FinTrackAPITests(unittest.TestCase):
         _, summary2 = self._req("GET", "/api/summary?from=2026-12-01&to=2026-12-31")
         self.assertEqual(summary2["total_balance"], -1000.0)
 
+        # Мой долг ("Я должен"): занял 4000 на карту, затем отдал с карты
+        st, my_debt = self._req(
+            "POST",
+            "/api/debts",
+            {"person": "Дима", "amount": 4000, "date": "2026-12-04", "direction": "i_owe", "account_id": card_id},
+        )
+        self.assertEqual(st, 201)
+        self.assertEqual(my_debt["direction"], "i_owe")
+        _, s_borrowed = self._req("GET", "/api/summary?from=2026-12-01&to=2026-12-31")
+        self.assertEqual(s_borrowed["total_balance"], 3000.0)
+
+        st, _ = self._req("PUT", f"/api/debts/{my_debt['id']}", {"settled": True, "settled_account_id": card_id})
+        self.assertEqual(st, 200)
+        _, s_repaid = self._req("GET", "/api/summary?from=2026-12-01&to=2026-12-31")
+        self.assertEqual(s_repaid["total_balance"], -1000.0)
+
         _, backup = self._req("GET", "/api/export/json")
-        self.assertEqual(len(backup["debts"]), 1)
+        self.assertEqual(len(backup["debts"]), 2)
 
         st, _ = self._req("DELETE", f"/api/debts/{debt['id']}")
         self.assertEqual(st, 200)

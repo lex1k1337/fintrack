@@ -8,6 +8,7 @@ const state = {
   activeTab: "dashboard",
   donutMode: "expense",
   barMode: "months",
+  debtDir: "owed_to_me",
   debtTab: "active",
   period: "this_month",
   dateFrom: "",
@@ -439,7 +440,8 @@ function renderDebts() {
       person: d.person,
       amount: Number(d.amount),
       date: d.date,
-      note: d.note || "Дал в долг",
+      direction: d.direction || "owed_to_me",
+      note: d.note || ((d.direction || "owed_to_me") === "i_owe" ? "Я занял" : "Дал в долг"),
       settled: Boolean(d.settled),
     })),
     ...state.transactions
@@ -450,19 +452,23 @@ function renderDebts() {
         person: t.debt_person || "Без имени",
         amount: Number(t.debt_amount),
         date: t.date,
+        direction: "owed_to_me",
         note: `Из чека: ${t.category_name || "Расход"}${t.note ? " · " + t.note : ""}`,
         settled: Boolean(t.debt_settled),
       })),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 
-  const activeTotal = combined.filter((d) => !d.settled).reduce((acc, d) => acc + d.amount, 0);
+  const byDir = combined.filter((d) => d.direction === state.debtDir);
+  const activeTotal = byDir.filter((d) => !d.settled).reduce((acc, d) => acc + d.amount, 0);
   $("debtsTotalBadge").textContent = fmtMoney(activeTotal);
 
-  const visible = combined.filter((d) => (state.debtTab === "settled" ? d.settled : !d.settled));
+  const visible = byDir.filter((d) => (state.debtTab === "settled" ? d.settled : !d.settled));
   if (visible.length === 0) {
     listEl.innerHTML = `<div class="empty-state">${
       state.debtTab === "settled"
-        ? "Возвращённых долгов пока нет."
+        ? "Закрытых долгов пока нет."
+        : state.debtDir === "i_owe"
+        ? "Ты никому ничего не должен 🎉"
         : "Никто ничего не должен 🎉"
     }</div>`;
     return;
@@ -471,8 +477,8 @@ function renderDebts() {
   listEl.innerHTML = visible
     .map(
       (d) => `
-      <div class="debt-row ${d.settled ? "settled" : ""}">
-        <input type="checkbox" class="debt-checkbox" data-debt-kind="${d.kind}" data-debt-id="${d.id}" ${d.settled ? "checked" : ""} title="Отметить возврат" />
+      <div class="debt-row ${d.direction === "i_owe" ? "i-owe" : ""} ${d.settled ? "settled" : ""}">
+        <input type="checkbox" class="debt-checkbox" data-debt-kind="${d.kind}" data-debt-id="${d.id}" ${d.settled ? "checked" : ""} title="Отметить закрытие" />
         <div class="debt-info" data-open-debt-kind="${d.kind}" data-open-debt-id="${d.id}">
           <div class="debt-person">${esc(d.person)}</div>
           <div class="debt-meta">${esc(d.date)} · ${esc(d.note)}</div>
@@ -742,11 +748,28 @@ function openTxModal(tx = null) {
   setTimeout(() => $("txAmount").focus(), 50);
 }
 
+let currentDebtDir = "owed_to_me";
+
+function setDebtModalDirection(dir) {
+  currentDebtDir = dir === "i_owe" ? "i_owe" : "owed_to_me";
+  document.querySelectorAll("#debtDirectionSwitch .seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.debtModalDir === currentDebtDir);
+  });
+  const isIOwe = currentDebtDir === "i_owe";
+  $("debtPersonLabel").textContent = isIOwe ? "Кому я должен" : "Кто должен";
+  $("debtAccountLabel").textContent = isIOwe ? "На какой счёт получил" : "С какого счёта дал";
+  $("debtSettledLabel").textContent = isIOwe ? "Уже отдал" : "Уже вернули";
+  const firstOpt = $("debtAccount").querySelector('option[value=""]');
+  if (firstOpt) firstOpt.textContent = isIOwe ? "Не зачислять на счёт" : "Не списывать со счёта";
+}
+
 function openDebtModal(debt = null) {
+  const dir = debt ? (debt.direction || "owed_to_me") : state.debtDir;
   const accOptions =
-    `<option value="">Не списывать со счёта</option>` +
+    `<option value="">${dir === "i_owe" ? "Не зачислять на счёт" : "Не списывать со счёта"}</option>` +
     state.accounts.map((a) => `<option value="${a.id}">${esc(a.icon)} ${esc(a.name)} (${fmtMoney(a.balance)})</option>`).join("");
   $("debtAccount").innerHTML = accOptions;
+  setDebtModalDirection(dir);
 
   if (debt) {
     $("debtModalTitle").textContent = "Редактировать долг";
@@ -759,7 +782,7 @@ function openDebtModal(debt = null) {
     $("debtSettled").checked = Boolean(debt.settled);
     $("btnDeleteDebt").classList.remove("hidden");
   } else {
-    $("debtModalTitle").textContent = "Дал в долг";
+    $("debtModalTitle").textContent = dir === "i_owe" ? "Я занял в долг" : "Дал в долг";
     $("debtId").value = "";
     $("debtPerson").value = "";
     $("debtAmount").value = "";
@@ -775,9 +798,13 @@ function openDebtModal(debt = null) {
 
 let pendingSettle = null;
 
-function openSettleModal(kind, id, person, amount, defaultAccId) {
-  pendingSettle = { kind, id };
-  $("settleInfo").textContent = `${person} возвращает ${fmtMoney(amount)}`;
+function openSettleModal(kind, id, person, amount, defaultAccId, direction = "owed_to_me") {
+  pendingSettle = { kind, id, direction };
+  const isIOwe = direction === "i_owe";
+  $("settleModalTitle").textContent = isIOwe ? "С какого счёта отдал?" : "Куда вернули деньги?";
+  $("settleInfo").textContent = isIOwe ? `Отдаёшь ${person} ${fmtMoney(amount)}` : `${person} возвращает ${fmtMoney(amount)}`;
+  $("settleAccountLabel").textContent = isIOwe ? "Счёт списания" : "Счёт зачисления";
+  $("btnSettleCredit").textContent = isIOwe ? "Списать со счёта" : "Зачислить на счёт";
   $("settleAccount").innerHTML = state.accounts
     .map((a) => `<option value="${a.id}">${esc(a.icon)} ${esc(a.name)} (${fmtMoney(a.balance)})</option>`)
     .join("");
@@ -1193,6 +1220,19 @@ function initEvents() {
   });
 
   // Debts CRUD & toggle
+  document.querySelectorAll("#debtsDirection .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.debtDir = btn.dataset.debtDir;
+      document.querySelectorAll("#debtsDirection .seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderDebts();
+    });
+  });
+
+  document.querySelectorAll("#debtDirectionSwitch .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setDebtModalDirection(btn.dataset.debtModalDir));
+  });
+
   document.querySelectorAll("#debtsFilter .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.debtTab = btn.dataset.debtTab;
@@ -1218,6 +1258,7 @@ function initEvents() {
       person: $("debtPerson").value.trim(),
       amount: parsedDebt,
       date: $("debtDate").value,
+      direction: currentDebtDir,
       account_id: accVal ? Number(accVal) : null,
       note: $("debtNote").value.trim(),
       settled,
@@ -1314,6 +1355,7 @@ function initEvents() {
       let person = "";
       let amount = 0;
       let defaultAccId = state.accounts[0]?.id;
+      let dir = "owed_to_me";
       if (kind === "tx") {
         const tx = state.transactions.find((t) => t.id === id);
         person = tx?.debt_person || "Должник";
@@ -1324,9 +1366,10 @@ function initEvents() {
         person = d?.person || "Должник";
         amount = Number(d?.amount || 0);
         defaultAccId = d?.account_id || defaultAccId;
+        dir = d?.direction || "owed_to_me";
       }
       cb.checked = false;
-      openSettleModal(kind, id, person, amount, defaultAccId);
+      openSettleModal(kind, id, person, amount, defaultAccId, dir);
       return;
     }
     try {

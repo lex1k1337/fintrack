@@ -994,6 +994,7 @@ dialog.modal::backdrop {
 .debt-person { font-weight: 700; font-size: var(--text-base); }
 .debt-meta { font-size: var(--text-sm); color: var(--text-muted); }
 .debt-sum { font-weight: 800; font-size: var(--text-lg); font-variant-numeric: tabular-nums; color: var(--warn); white-space: nowrap; }
+.debt-row.i-owe .debt-sum { color: var(--expense); }
 .debt-row.settled .debt-sum { color: var(--income); }
 
 /* Empty & Toast */

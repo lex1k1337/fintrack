@@ -18,7 +18,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.1</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.2</span></div>
         </div>
       </div>
 
@@ -152,15 +152,19 @@
         <div class="card" style="margin-top:16px;" id="debtsCard">
           <div class="card-header">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <h2>🤝 Мне должны</h2>
+              <h2>🤝 Долги</h2>
               <span class="badge" id="debtsTotalBadge">0 ₽</span>
+              <div class="segmented" id="debtsDirection">
+                <button class="seg-btn active" data-debt-dir="owed_to_me">Мне должны</button>
+                <button class="seg-btn" data-debt-dir="i_owe">Я должен</button>
+              </div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <div class="segmented" id="debtsFilter">
                 <button class="seg-btn active" data-debt-tab="active">Активные</button>
-                <button class="seg-btn" data-debt-tab="settled">Возвращённые</button>
+                <button class="seg-btn" data-debt-tab="settled">Закрытые</button>
               </div>
-              <button class="btn btn-sm btn-primary" id="btnNewDebt">＋ Дал в долг</button>
+              <button class="btn btn-sm btn-primary" id="btnNewDebt">＋ Долг</button>
             </div>
           </div>
           <div id="debtsList" class="debts-list"></div>
@@ -229,7 +233,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v3.1</span>
+              <span class="badge app-ver">v3.2</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -492,9 +496,13 @@
     </div>
       <form id="debtForm">
         <input type="hidden" id="debtId" />
+        <div class="segmented" id="debtDirectionSwitch" style="display:grid;grid-template-columns:1fr 1fr;margin-bottom:16px;">
+          <button type="button" class="seg-btn active" data-debt-modal-dir="owed_to_me">Мне должны</button>
+          <button type="button" class="seg-btn" data-debt-modal-dir="i_owe">Я должен</button>
+        </div>
         <div class="form-row">
           <div class="form-group">
-            <label for="debtPerson">Кто должен</label>
+            <label for="debtPerson" id="debtPersonLabel">Кто должен</label>
             <input type="text" id="debtPerson" class="input" maxlength="100" required placeholder="Например: Саня" />
           </div>
           <div class="form-group">
@@ -508,7 +516,7 @@
             <input type="date" id="debtDate" class="input" required />
           </div>
           <div class="form-group">
-            <label for="debtAccount">С какого счёта дал</label>
+            <label for="debtAccount" id="debtAccountLabel">С какого счёта дал</label>
             <select id="debtAccount" class="select"></select>
           </div>
         </div>
@@ -518,7 +526,7 @@
         </div>
         <label class="debt-check-inline">
           <input type="checkbox" id="debtSettled" />
-          <span>Уже вернули</span>
+          <span id="debtSettledLabel">Уже вернули</span>
         </label>
         <div class="modal-actions">
           <button type="button" class="btn btn-danger hidden" id="btnDeleteDebt">Удалить</button>
@@ -537,7 +545,7 @@
     </div>
       <p class="muted" id="settleInfo" style="margin-bottom:14px;"></p>
       <div class="form-group">
-        <label for="settleAccount">Счёт зачисления</label>
+        <label for="settleAccount" id="settleAccountLabel">Счёт зачисления</label>
         <select id="settleAccount" class="select"></select>
       </div>
       <div class="modal-actions">
