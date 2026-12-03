@@ -7,8 +7,11 @@
   <meta name="theme-color" content="#0b0f17" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
   <title>FinTrack — Учёт личных финансов</title>
-  <link rel="stylesheet" href="styles.css?v=2.1" />
+  <link rel="stylesheet" href="styles.css?v=2.2" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,7 +21,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v2.1</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v2.2</span></div>
         </div>
       </div>
 
@@ -229,7 +232,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v2.1</span>
+              <span class="badge app-ver">v2.2</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -534,8 +537,8 @@
   </dialog>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="local_db.js?v=2.1"></script>
-  <script src="app.js?v=2.1"></script>
+  <script src="local_db.js?v=2.2"></script>
+  <script src="app.js?v=2.2"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
