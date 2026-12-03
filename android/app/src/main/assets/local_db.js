@@ -493,6 +493,7 @@
       if (method === "PUT" && path === "/api/settings") {
         if (body.currency !== undefined) db.settings.currency = String(body.currency);
         if (body.theme !== undefined) db.settings.theme = String(body.theme);
+        if (body.accent_color !== undefined) db.settings.accent_color = String(body.accent_color).trim();
         if (body.gist_token !== undefined) db.settings.gist_token = String(body.gist_token).trim();
         if (body.gist_id !== undefined) db.settings.gist_id = String(body.gist_id).trim();
         if (body.gist_autosync !== undefined) db.settings.gist_autosync = String(body.gist_autosync);
@@ -610,6 +611,7 @@
           ...(body.settings || {}),
           currency: body.settings?.currency || db.settings.currency,
           theme: body.settings?.theme || db.settings.theme,
+          accent_color: body.settings?.accent_color || db.settings.accent_color || "#10b981",
           gist_token: db.settings.gist_token || "",
           gist_id: db.settings.gist_id || "",
           gist_autosync: db.settings.gist_autosync || "false",
@@ -650,7 +652,7 @@
         {
           version: 1,
           exported_at: new Date().toISOString(),
-          settings: { currency: db.settings.currency, theme: db.settings.theme },
+          settings: { currency: db.settings.currency, theme: db.settings.theme, accent_color: db.settings.accent_color || "#10b981" },
           accounts: db.accounts,
           categories: db.categories,
           transactions: db.transactions,

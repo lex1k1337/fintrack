@@ -13,6 +13,7 @@
   --text-muted: #9ca3af;
   --primary: #10b981;
   --primary-hover: #059669;
+  --primary-soft: rgba(16, 185, 129, 0.14);
   --primary-text: #042f2e;
   --income: #10b981;
   --income-bg: rgba(16, 185, 129, 0.12);
@@ -44,6 +45,7 @@
   --text-muted: #525866;
   --primary: #059669;
   --primary-hover: #047857;
+  --primary-soft: rgba(5, 150, 105, 0.12);
   --primary-text: #ffffff;
   --income: #059669;
   --income-bg: rgba(5, 150, 105, 0.1);
@@ -168,7 +170,7 @@ input, select, button, textarea {
 }
 
 .nav-item.active {
-  background: var(--income-bg);
+  background: var(--primary-soft);
   color: var(--primary);
 }
 
@@ -314,7 +316,40 @@ input, select, button, textarea {
 
 .input:focus, .select:focus, .select-pill:focus, .input-pill:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.accent-swatches {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.swatch-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.swatch-btn:hover { transform: scale(1.1); }
+.swatch-btn.active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--bg-card);
+}
+
+.swatch-picker {
+  width: 32px;
+  height: 32px;
+  padding: 2px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  cursor: pointer;
 }
 
 input[type="number"]::-webkit-inner-spin-button,

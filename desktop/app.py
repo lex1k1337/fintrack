@@ -192,7 +192,7 @@ class FinanceDB:
             return {r["key"]: r["value"] for r in rows}
 
     def update_settings(self, updates: dict[str, Any]) -> dict[str, str]:
-        allowed = {"currency", "theme", "gist_token", "gist_id", "gist_autosync"}
+        allowed = {"currency", "theme", "accent_color", "gist_token", "gist_id", "gist_autosync"}
         with self._lock, self._connect() as conn:
             for k, v in updates.items():
                 if k in allowed and v is not None:
@@ -776,7 +776,7 @@ class FinanceDB:
     # ---------- Export / Import / Demo ----------
     def export_json(self) -> dict[str, Any]:
         with self._lock, self._connect() as conn:
-            safe_settings = {k: v for k, v in self.get_settings().items() if k in {"currency", "theme"}}
+            safe_settings = {k: v for k, v in self.get_settings().items() if k in {"currency", "theme", "accent_color"}}
             return {
                 "version": 1,
                 "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -858,7 +858,7 @@ class FinanceDB:
                 )
             if isinstance(payload.get("settings"), dict):
                 for k, v in payload["settings"].items():
-                    if k in {"currency", "theme"}:
+                    if k in {"currency", "theme", "accent_color"}:
                         conn.execute(
                             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                             (k, str(v)),

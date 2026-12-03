@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <title>FinTrack — Учёт личных финансов</title>
-  <link rel="stylesheet" href="styles.css?v=3.0" />
+  <link rel="stylesheet" href="styles.css?v=3.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.0</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.1</span></div>
         </div>
       </div>
 
@@ -232,7 +232,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v3.0</span>
+              <span class="badge app-ver">v3.1</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -250,6 +250,18 @@
               <div class="segmented" id="themeSegmented">
                 <button class="seg-btn" data-theme-val="dark">🌙 Тёмная</button>
                 <button class="seg-btn" data-theme-val="light">☀️ Светлая</button>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Акцентный цвет</label>
+              <div class="accent-swatches" id="accentSwatches">
+                <button type="button" class="swatch-btn" data-accent="#10b981" style="background:#10b981" aria-label="Изумрудный"></button>
+                <button type="button" class="swatch-btn" data-accent="#3b82f6" style="background:#3b82f6" aria-label="Синий"></button>
+                <button type="button" class="swatch-btn" data-accent="#8b5cf6" style="background:#8b5cf6" aria-label="Фиолетовый"></button>
+                <button type="button" class="swatch-btn" data-accent="#f59e0b" style="background:#f59e0b" aria-label="Янтарный"></button>
+                <button type="button" class="swatch-btn" data-accent="#f43f5e" style="background:#f43f5e" aria-label="Коралловый"></button>
+                <button type="button" class="swatch-btn" data-accent="#06b6d4" style="background:#06b6d4" aria-label="Бирюзовый"></button>
+                <input type="color" id="settingAccentColor" class="swatch-picker" value="#10b981" title="Свой цвет" aria-label="Свой акцентный цвет" />
               </div>
             </div>
           </div>
@@ -540,8 +552,8 @@
   </dialog>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="local_db.js?v=3.0"></script>
-  <script src="app.js?v=3.0"></script>
+  <script src="local_db.js?v=3.1"></script>
+  <script src="app.js?v=3.1"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

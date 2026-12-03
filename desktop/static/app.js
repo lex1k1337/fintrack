@@ -112,6 +112,23 @@ function applyTheme(theme) {
   });
 }
 
+function applyAccent(hex) {
+  const color = /^#[0-9a-fA-F]{6}$/.test(hex || "") ? hex : "#10b981";
+  const r = parseInt(color.slice(1, 3), 16);
+  const g = parseInt(color.slice(3, 5), 16);
+  const b = parseInt(color.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const root = document.documentElement.style;
+  root.setProperty("--primary", color);
+  root.setProperty("--primary-hover", `rgb(${Math.max(0, r - 22)}, ${Math.max(0, g - 22)}, ${Math.max(0, b - 22)})`);
+  root.setProperty("--primary-soft", `rgba(${r}, ${g}, ${b}, 0.14)`);
+  root.setProperty("--primary-text", luminance > 0.58 ? "#071013" : "#ffffff");
+  if ($("settingAccentColor")) $("settingAccentColor").value = color;
+  document.querySelectorAll("#accentSwatches .swatch-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.accent.toLowerCase() === color.toLowerCase());
+  });
+}
+
 async function refreshAll() {
   const params = new URLSearchParams();
   if (state.dateFrom) params.set("from", state.dateFrom);
@@ -131,6 +148,7 @@ async function refreshAll() {
   state.debts = data.debts || [];
 
   applyTheme(state.settings.theme || "dark");
+  applyAccent(state.settings.accent_color || "#10b981");
   $("settingCurrency").value = state.settings.currency || "₽";
   if ($("settingGistToken")) {
     $("settingGistToken").value = state.settings.gist_token || "";
@@ -917,6 +935,17 @@ function initEvents() {
   document.querySelectorAll("#themeSegmented .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => toggleTheme(btn.dataset.themeVal));
   });
+
+  // Accent color
+  const setAccent = async (color) => {
+    applyAccent(color);
+    state.settings.accent_color = color;
+    await api("/api/settings", { method: "PUT", body: JSON.stringify({ accent_color: color }) });
+  };
+  document.querySelectorAll("#accentSwatches .swatch-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setAccent(btn.dataset.accent));
+  });
+  $("settingAccentColor").addEventListener("change", (e) => setAccent(e.target.value));
 
   // Currency
   $("settingCurrency").addEventListener("change", async (e) => {
