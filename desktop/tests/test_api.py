@@ -188,6 +188,55 @@ class FinTrackAPITests(unittest.TestCase):
         _, backup = self._req("GET", "/api/export/json")
         self.assertNotIn("gist_token", backup["settings"])
 
+    def test_debts_and_split_transactions(self):
+        _, boot = self._req("GET", "/api/bootstrap")
+        card_id = boot["accounts"][0]["id"]
+        food_id = next(c["id"] for c in boot["categories"] if c["type"] == "expense")
+
+        # Сплит-покупка: 3000 ₽ всего, 2000 ₽ должен Вася
+        st, tx = self._req(
+            "POST",
+            "/api/transactions",
+            {
+                "type": "expense",
+                "amount": 3000,
+                "category_id": food_id,
+                "account_id": card_id,
+                "date": "2026-12-03",
+                "note": "Ужин",
+                "debt_amount": 2000,
+                "debt_person": "Вася",
+                "debt_settled": False,
+            },
+        )
+        self.assertEqual(st, 201)
+        self.assertEqual(tx["debt_amount"], 2000.0)
+        self.assertFalse(tx["debt_settled"])
+
+        # Отмечаем галочкой возврат долга по чеку
+        st, settled_tx = self._req("POST", f"/api/transactions/{tx['id']}/settle", {"settled": True})
+        self.assertEqual(st, 200)
+        self.assertTrue(settled_tx["debt_settled"])
+
+        # Отдельный долг ("Дал в долг")
+        st, debt = self._req(
+            "POST",
+            "/api/debts",
+            {"person": "Саня", "amount": 5000, "date": "2026-12-03", "note": "До зарплаты"},
+        )
+        self.assertEqual(st, 201)
+        self.assertFalse(debt["settled"])
+
+        st, updated_debt = self._req("PUT", f"/api/debts/{debt['id']}", {"settled": True})
+        self.assertEqual(st, 200)
+        self.assertTrue(updated_debt["settled"])
+
+        _, backup = self._req("GET", "/api/export/json")
+        self.assertEqual(len(backup["debts"]), 1)
+
+        st, _ = self._req("DELETE", f"/api/debts/{debt['id']}")
+        self.assertEqual(st, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

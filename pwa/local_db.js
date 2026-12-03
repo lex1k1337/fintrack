@@ -30,7 +30,8 @@
       accounts: DEFAULT_ACCOUNTS.map((a) => ({ ...a })),
       categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
       transactions: [],
-      nextId: { accounts: 4, categories: 15, transactions: 1 },
+      debts: [],
+      nextId: { accounts: 4, categories: 15, transactions: 1, debts: 1 },
     };
   }
 
@@ -42,7 +43,11 @@
         saveDB(init);
         return init;
       }
-      return JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed.debts)) parsed.debts = [];
+      if (!parsed.nextId) parsed.nextId = { accounts: 4, categories: 15, transactions: 1, debts: 1 };
+      if (!parsed.nextId.debts) parsed.nextId.debts = parsed.debts.reduce((m, d) => Math.max(m, Number(d.id || 0)), 0) + 1;
+      return parsed;
     } catch {
       const init = createInitialDB();
       saveDB(init);
@@ -257,6 +262,12 @@
       const cat = db.categories.find((c) => c.id === category_id);
       if (!cat || cat.type !== type) throw new Error("Некорректная категория.");
     }
+    let debt_amount = Math.round(Number(data.debt_amount || 0) * 100) / 100;
+    if (type !== "expense" || !debt_amount || debt_amount < 0) debt_amount = 0;
+    if (debt_amount > amount) throw new Error("Сумма долга не может превышать сумму операции.");
+    const debt_person = debt_amount > 0 ? String(data.debt_person || "").trim().slice(0, 100) : "";
+    const debt_settled = debt_amount > 0 ? Boolean(data.debt_settled) : false;
+
     return {
       type,
       amount,
@@ -265,6 +276,9 @@
       to_account_id,
       date: data.date,
       note: String(data.note || "").trim().slice(0, 300),
+      debt_amount,
+      debt_person,
+      debt_settled,
     };
   }
 
@@ -397,7 +411,65 @@
           categories: db.categories,
           summary: computeSummary(db, params.get("from"), params.get("to")),
           transactions: filterTransactions(db, params),
+          debts: [...db.debts].sort((a, b) => Number(a.settled) - Number(b.settled) || b.date.localeCompare(a.date) || b.id - a.id),
         };
+      }
+      if (method === "GET" && path === "/api/debts") {
+        return [...db.debts].sort((a, b) => Number(a.settled) - Number(b.settled) || b.date.localeCompare(a.date) || b.id - a.id);
+      }
+      if (method === "POST" && path === "/api/debts") {
+        const person = String(body.person || "").trim().slice(0, 100);
+        if (!person) throw new Error("Укажите, кто должен.");
+        const amount = Math.round(Number(body.amount || 0) * 100) / 100;
+        if (!amount || amount <= 0) throw new Error("Сумма долга должна быть больше нуля.");
+        const date = String(body.date || "").trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Некорректная дата.");
+        const debt = {
+          id: db.nextId.debts++,
+          person,
+          amount,
+          date,
+          note: String(body.note || "").trim().slice(0, 300),
+          settled: Boolean(body.settled),
+          created_at: new Date().toISOString(),
+        };
+        db.debts.push(debt);
+        saveDB(db);
+        return debt;
+      }
+      if (method === "PUT" && path.startsWith("/api/debts/")) {
+        const id = Number(path.split("/").pop());
+        const debt = db.debts.find((d) => d.id === id);
+        if (!debt) throw new Error("Запись о долге не найдена.");
+        if (body.person !== undefined) {
+          const p = String(body.person || "").trim().slice(0, 100);
+          if (!p) throw new Error("Укажите, кто должен.");
+          debt.person = p;
+        }
+        if (body.amount !== undefined) {
+          const a = Math.round(Number(body.amount || 0) * 100) / 100;
+          if (!a || a <= 0) throw new Error("Сумма долга должна быть больше нуля.");
+          debt.amount = a;
+        }
+        if (body.date !== undefined) debt.date = String(body.date).trim();
+        if (body.note !== undefined) debt.note = String(body.note || "").trim().slice(0, 300);
+        if (body.settled !== undefined) debt.settled = Boolean(body.settled);
+        saveDB(db);
+        return debt;
+      }
+      if (method === "DELETE" && path.startsWith("/api/debts/")) {
+        const id = Number(path.split("/").pop());
+        db.debts = db.debts.filter((d) => d.id !== id);
+        saveDB(db);
+        return { deleted: true };
+      }
+      if (method === "POST" && /^\/api\/transactions\/\d+\/settle$/.test(path)) {
+        const id = Number(path.split("/")[3]);
+        const tx = db.transactions.find((t) => t.id === id);
+        if (!tx) throw new Error("Операция не найдена.");
+        tx.debt_settled = Boolean(body.settled);
+        saveDB(db);
+        return enrichTx(db, tx);
       }
       if (method === "PUT" && path === "/api/settings") {
         if (body.currency !== undefined) db.settings.currency = String(body.currency);
@@ -527,11 +599,18 @@
           settings: mergedSettings,
           accounts: body.accounts,
           categories: body.categories,
-          transactions: body.transactions,
+          transactions: body.transactions.map((t) => ({
+            ...t,
+            debt_amount: Number(t.debt_amount || 0),
+            debt_person: t.debt_person || "",
+            debt_settled: Boolean(t.debt_settled),
+          })),
+          debts: Array.isArray(body.debts) ? body.debts : [],
           nextId: {
             accounts: maxId(body.accounts),
             categories: maxId(body.categories),
             transactions: maxId(body.transactions),
+            debts: maxId(Array.isArray(body.debts) ? body.debts : []),
           },
         };
         saveDB(imported);
@@ -556,6 +635,7 @@
           accounts: db.accounts,
           categories: db.categories,
           transactions: db.transactions,
+          debts: db.debts || [],
         },
         null,
         2

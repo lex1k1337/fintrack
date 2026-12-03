@@ -122,6 +122,19 @@ class FinanceDB:
                     to_account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT,
                     date TEXT NOT NULL,
                     note TEXT NOT NULL DEFAULT '',
+                    debt_amount REAL NOT NULL DEFAULT 0,
+                    debt_person TEXT NOT NULL DEFAULT '',
+                    debt_settled INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS debts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    person TEXT NOT NULL,
+                    amount REAL NOT NULL CHECK(amount > 0),
+                    date TEXT NOT NULL,
+                    note TEXT NOT NULL DEFAULT '',
+                    settled INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL
                 );
 
@@ -134,6 +147,14 @@ class FinanceDB:
                 );
                 """
             )
+            # Миграция для существующих БД без колонок долга
+            tx_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()}
+            if "debt_amount" not in tx_cols:
+                conn.execute("ALTER TABLE transactions ADD COLUMN debt_amount REAL NOT NULL DEFAULT 0")
+            if "debt_person" not in tx_cols:
+                conn.execute("ALTER TABLE transactions ADD COLUMN debt_person TEXT NOT NULL DEFAULT ''")
+            if "debt_settled" not in tx_cols:
+                conn.execute("ALTER TABLE transactions ADD COLUMN debt_settled INTEGER NOT NULL DEFAULT 0")
             self._seed_defaults(conn)
 
     def _seed_defaults(self, conn: sqlite3.Connection) -> None:
@@ -367,7 +388,17 @@ class FinanceDB:
                 raise ValueError("Тип категории не соответствует типу операции.")
 
         note = str(data.get("note", "") or "").strip()[:300]
-        return tx_type, amount, category_id, account_id, to_account_id, date_str, note
+        try:
+            debt_amount = round(float(data.get("debt_amount", 0) or 0), 2)
+        except (TypeError, ValueError):
+            debt_amount = 0.0
+        if tx_type != "expense" or debt_amount < 0:
+            debt_amount = 0.0
+        if debt_amount > amount:
+            raise ValueError("Сумма долга не может превышать сумму операции.")
+        debt_person = str(data.get("debt_person", "") or "").strip()[:100] if debt_amount > 0 else ""
+        debt_settled = 1 if (debt_amount > 0 and data.get("debt_settled")) else 0
+        return tx_type, amount, category_id, account_id, to_account_id, date_str, note, debt_amount, debt_person, debt_settled
 
     def list_transactions(self, filters: dict[str, str] | None = None) -> list[dict[str, Any]]:
         filters = filters or {}
@@ -407,7 +438,7 @@ class FinanceDB:
         sql = f"""
             SELECT
                 t.id, t.type, t.amount, t.category_id, t.account_id, t.to_account_id,
-                t.date, t.note, t.created_at,
+                t.date, t.note, t.debt_amount, t.debt_person, t.debt_settled, t.created_at,
                 c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                 a.name AS account_name, a.icon AS account_icon,
                 ta.name AS to_account_name, ta.icon AS to_account_icon
@@ -420,18 +451,23 @@ class FinanceDB:
         """
         with self._lock, self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
-            return [dict(r) for r in rows]
+            result = []
+            for r in rows:
+                d = dict(r)
+                d["debt_settled"] = bool(d["debt_settled"])
+                result.append(d)
+            return result
 
     def create_transaction(self, data: dict[str, Any]) -> dict[str, Any]:
         now = dt.datetime.now(dt.timezone.utc).isoformat()
         with self._lock, self._connect() as conn:
-            tx_type, amount, category_id, account_id, to_account_id, date_str, note = self._validate_tx_payload(conn, data)
+            tx_type, amount, category_id, account_id, to_account_id, date_str, note, debt_amount, debt_person, debt_settled = self._validate_tx_payload(conn, data)
             cur = conn.execute(
                 """
-                INSERT INTO transactions (type, amount, category_id, account_id, to_account_id, date, note, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO transactions (type, amount, category_id, account_id, to_account_id, date, note, debt_amount, debt_person, debt_settled, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (tx_type, amount, category_id, account_id, to_account_id, date_str, note, now),
+                (tx_type, amount, category_id, account_id, to_account_id, date_str, note, debt_amount, debt_person, debt_settled, now),
             )
             tx_id = cur.lastrowid
         return self._get_transaction(tx_id)
@@ -442,7 +478,7 @@ class FinanceDB:
                 """
                 SELECT
                     t.id, t.type, t.amount, t.category_id, t.account_id, t.to_account_id,
-                    t.date, t.note, t.created_at,
+                    t.date, t.note, t.debt_amount, t.debt_person, t.debt_settled, t.created_at,
                     c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                     a.name AS account_name, a.icon AS account_icon,
                     ta.name AS to_account_name, ta.icon AS to_account_icon
@@ -456,22 +492,31 @@ class FinanceDB:
             ).fetchone()
             if not row:
                 raise LookupError("Операция не найдена.")
-            return dict(row)
+            d = dict(row)
+            d["debt_settled"] = bool(d["debt_settled"])
+            return d
 
     def update_transaction(self, tx_id: int, data: dict[str, Any]) -> dict[str, Any]:
         with self._lock, self._connect() as conn:
             existing = conn.execute("SELECT id FROM transactions WHERE id = ?", (tx_id,)).fetchone()
             if not existing:
                 raise LookupError("Операция не найдена.")
-            tx_type, amount, category_id, account_id, to_account_id, date_str, note = self._validate_tx_payload(conn, data)
+            tx_type, amount, category_id, account_id, to_account_id, date_str, note, debt_amount, debt_person, debt_settled = self._validate_tx_payload(conn, data)
             conn.execute(
                 """
                 UPDATE transactions
-                SET type = ?, amount = ?, category_id = ?, account_id = ?, to_account_id = ?, date = ?, note = ?
+                SET type = ?, amount = ?, category_id = ?, account_id = ?, to_account_id = ?, date = ?, note = ?, debt_amount = ?, debt_person = ?, debt_settled = ?
                 WHERE id = ?
                 """,
-                (tx_type, amount, category_id, account_id, to_account_id, date_str, note, tx_id),
+                (tx_type, amount, category_id, account_id, to_account_id, date_str, note, debt_amount, debt_person, debt_settled, tx_id),
             )
+        return self._get_transaction(tx_id)
+
+    def toggle_tx_debt_settled(self, tx_id: int, settled: bool) -> dict[str, Any]:
+        with self._lock, self._connect() as conn:
+            cur = conn.execute("UPDATE transactions SET debt_settled = ? WHERE id = ?", (1 if settled else 0, tx_id))
+            if cur.rowcount == 0:
+                raise LookupError("Операция не найдена.")
         return self._get_transaction(tx_id)
 
     def delete_transaction(self, tx_id: int) -> None:
@@ -479,6 +524,75 @@ class FinanceDB:
             cur = conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
             if cur.rowcount == 0:
                 raise LookupError("Операция не найдена.")
+
+    # ---------- Debts ----------
+    def list_debts(self) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, person, amount, date, note, settled, created_at FROM debts ORDER BY settled ASC, date DESC, id DESC"
+            ).fetchall()
+            res = []
+            for r in rows:
+                d = dict(r)
+                d["settled"] = bool(d["settled"])
+                res.append(d)
+            return res
+
+    def create_debt(self, data: dict[str, Any]) -> dict[str, Any]:
+        person = str(data.get("person", "") or "").strip()[:100]
+        if not person:
+            raise ValueError("Укажите, кто должен.")
+        try:
+            amount = round(float(data.get("amount", 0)), 2)
+        except (TypeError, ValueError):
+            raise ValueError("Некорректная сумма долга.")
+        if amount <= 0:
+            raise ValueError("Сумма долга должна быть больше нуля.")
+        date_str = str(data.get("date", "") or dt.date.today().isoformat()).strip()
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str):
+            raise ValueError("Дата должна быть в формате ГГГГ-ММ-ДД.")
+        note = str(data.get("note", "") or "").strip()[:300]
+        settled = 1 if data.get("settled") else 0
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO debts (person, amount, date, note, settled, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (person, amount, date_str, note, settled, now),
+            )
+            debt_id = cur.lastrowid
+            row = conn.execute("SELECT * FROM debts WHERE id = ?", (debt_id,)).fetchone()
+            d = dict(row)
+            d["settled"] = bool(d["settled"])
+            return d
+
+    def update_debt(self, debt_id: int, data: dict[str, Any]) -> dict[str, Any]:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT * FROM debts WHERE id = ?", (debt_id,)).fetchone()
+            if not row:
+                raise LookupError("Запись о долге не найдена.")
+            person = str(data.get("person", row["person"]) or "").strip()[:100]
+            if not person:
+                raise ValueError("Укажите, кто должен.")
+            amount = round(float(data.get("amount", row["amount"])), 2)
+            if amount <= 0:
+                raise ValueError("Сумма долга должна быть больше нуля.")
+            date_str = str(data.get("date", row["date"])).strip()
+            note = str(data.get("note", row["note"]) or "").strip()[:300]
+            settled = 1 if data.get("settled", row["settled"]) else 0
+            conn.execute(
+                "UPDATE debts SET person = ?, amount = ?, date = ?, note = ?, settled = ? WHERE id = ?",
+                (person, amount, date_str, note, settled, debt_id),
+            )
+            updated = conn.execute("SELECT * FROM debts WHERE id = ?", (debt_id,)).fetchone()
+            d = dict(updated)
+            d["settled"] = bool(d["settled"])
+            return d
+
+    def delete_debt(self, debt_id: int) -> None:
+        with self._lock, self._connect() as conn:
+            cur = conn.execute("DELETE FROM debts WHERE id = ?", (debt_id,))
+            if cur.rowcount == 0:
+                raise LookupError("Запись о долге не найдена.")
 
     # ---------- Summary & Analytics ----------
     def get_summary(self, date_from: str | None = None, date_to: str | None = None) -> dict[str, Any]:
@@ -637,6 +751,7 @@ class FinanceDB:
                 "accounts": [dict(r) for r in conn.execute("SELECT * FROM accounts ORDER BY id").fetchall()],
                 "categories": [dict(r) for r in conn.execute("SELECT * FROM categories ORDER BY id").fetchall()],
                 "transactions": [dict(r) for r in conn.execute("SELECT * FROM transactions ORDER BY id").fetchall()],
+                "debts": [dict(r) for r in conn.execute("SELECT * FROM debts ORDER BY id").fetchall()],
             }
 
     def import_json(self, payload: dict[str, Any]) -> dict[str, int]:
@@ -645,6 +760,7 @@ class FinanceDB:
         now = dt.datetime.now(dt.timezone.utc).isoformat()
         with self._lock, self._connect() as conn:
             conn.execute("DELETE FROM transactions")
+            conn.execute("DELETE FROM debts")
             conn.execute("DELETE FROM categories")
             conn.execute("DELETE FROM accounts")
 
@@ -675,7 +791,7 @@ class FinanceDB:
                 )
             for t in payload["transactions"]:
                 conn.execute(
-                    "INSERT INTO transactions (id, type, amount, category_id, account_id, to_account_id, date, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO transactions (id, type, amount, category_id, account_id, to_account_id, date, note, debt_amount, debt_person, debt_settled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         int(t["id"]),
                         str(t["type"]),
@@ -685,7 +801,23 @@ class FinanceDB:
                         t.get("to_account_id"),
                         str(t["date"]),
                         str(t.get("note", "")),
+                        float(t.get("debt_amount", 0) or 0),
+                        str(t.get("debt_person", "") or ""),
+                        1 if t.get("debt_settled") else 0,
                         str(t.get("created_at", now)),
+                    ),
+                )
+            for d in payload.get("debts", []):
+                conn.execute(
+                    "INSERT INTO debts (id, person, amount, date, note, settled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        int(d["id"]),
+                        str(d["person"]),
+                        float(d["amount"]),
+                        str(d["date"]),
+                        str(d.get("note", "")),
+                        1 if d.get("settled") else 0,
+                        str(d.get("created_at", now)),
                     ),
                 )
             if isinstance(payload.get("settings"), dict):
@@ -797,6 +929,7 @@ class FinanceDB:
     def reset_all(self) -> None:
         with self._lock, self._connect() as conn:
             conn.execute("DELETE FROM transactions")
+            conn.execute("DELETE FROM debts")
             conn.execute("DELETE FROM categories")
             conn.execute("DELETE FROM accounts")
             self._seed_defaults(conn)
@@ -949,8 +1082,11 @@ def make_handler(db: FinanceDB, static_dir: Path):
                             "categories": db.list_categories(),
                             "summary": db.get_summary(query.get("from"), query.get("to")),
                             "transactions": db.list_transactions(query),
+                            "debts": db.list_debts(),
                         },
                     )
+                elif path == "/api/debts":
+                    self._send_json(200, db.list_debts())
                 elif path == "/api/summary":
                     self._send_json(200, db.get_summary(query.get("from"), query.get("to")))
                 elif path == "/api/transactions":
@@ -994,6 +1130,12 @@ def make_handler(db: FinanceDB, static_dir: Path):
                 elif path == "/api/categories":
                     cat = db.create_category(self._read_json())
                     self._send_json(201, cat)
+                elif path == "/api/debts":
+                    debt = db.create_debt(self._read_json())
+                    self._send_json(201, debt)
+                elif m := re.fullmatch(r"/api/transactions/(\d+)/settle", path):
+                    body = self._read_json()
+                    self._send_json(200, db.toggle_tx_debt_settled(int(m.group(1)), bool(body.get("settled", True))))
                 elif path == "/api/import/json":
                     stats = db.import_json(self._read_json())
                     self._send_json(200, {"imported": stats})
@@ -1025,6 +1167,8 @@ def make_handler(db: FinanceDB, static_dir: Path):
                     self._send_json(200, db.update_account(int(m.group(1)), self._read_json()))
                 elif m := re.fullmatch(r"/api/categories/(\d+)", path):
                     self._send_json(200, db.update_category(int(m.group(1)), self._read_json()))
+                elif m := re.fullmatch(r"/api/debts/(\d+)", path):
+                    self._send_json(200, db.update_debt(int(m.group(1)), self._read_json()))
                 else:
                     self._send_error_json(404, "Маршрут не найден.")
             except ValueError as exc:
@@ -1045,6 +1189,9 @@ def make_handler(db: FinanceDB, static_dir: Path):
                     self._send_json(200, {"deleted": True})
                 elif m := re.fullmatch(r"/api/categories/(\d+)", path):
                     db.delete_category(int(m.group(1)))
+                    self._send_json(200, {"deleted": True})
+                elif m := re.fullmatch(r"/api/debts/(\d+)", path):
+                    db.delete_debt(int(m.group(1)))
                     self._send_json(200, {"deleted": True})
                 else:
                     self._send_error_json(404, "Маршрут не найден.")

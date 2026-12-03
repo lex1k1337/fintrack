@@ -7,7 +7,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>FinTrack — Учёт личных финансов</title>
-  <link rel="stylesheet" href="styles.css?v=1.6" />
+  <link rel="stylesheet" href="styles.css?v=1.7" />
 </head>
 <body>
   <div class="app-shell">
@@ -17,7 +17,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v1.6</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v1.7</span></div>
         </div>
       </div>
 
@@ -147,6 +147,23 @@
             <div id="recentTxList" class="tx-list"></div>
           </div>
         </div>
+
+        <div class="card" style="margin-top:16px;" id="debtsCard">
+          <div class="card-header">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <h2>🤝 Мне должны</h2>
+              <span class="badge" id="debtsTotalBadge">0 ₽</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="segmented" id="debtsFilter">
+                <button class="seg-btn active" data-debt-tab="active">Активные</button>
+                <button class="seg-btn" data-debt-tab="settled">Возвращённые</button>
+              </div>
+              <button class="btn btn-sm btn-primary" id="btnNewDebt">＋ Дал в долг</button>
+            </div>
+          </div>
+          <div id="debtsList" class="debts-list"></div>
+        </div>
       </section>
 
       <!-- Вкладка: Операции -->
@@ -211,7 +228,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v1.6</span>
+              <span class="badge app-ver">v1.7</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -337,6 +354,27 @@
           </div>
         </div>
 
+        <div id="txDebtSection" class="debt-box">
+          <div class="debt-box-head">
+            <span>🤝 Из этой покупки мне вернут (долг)</span>
+            <span id="txOwnShare" class="muted" style="font-size:12px;"></span>
+          </div>
+          <div class="form-row" style="margin-top:8px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="txDebtAmount">Сколько вернут</label>
+              <input type="number" id="txDebtAmount" class="input" step="0.01" min="0" placeholder="0" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="txDebtPerson">Кто должен</label>
+              <input type="text" id="txDebtPerson" class="input" maxlength="100" placeholder="Например: Вася" />
+            </div>
+          </div>
+          <label id="txDebtSettledWrap" class="debt-check-inline hidden">
+            <input type="checkbox" id="txDebtSettled" />
+            <span>Уже вернули</span>
+          </label>
+        </div>
+
         <div class="modal-actions">
           <button type="button" class="btn btn-danger hidden" id="btnDeleteTx">Удалить</button>
           <div class="spacer"></div>
@@ -437,9 +475,52 @@
     </div>
   </div>
 
+  <!-- Модалка: Долг -->
+  <div class="modal-backdrop hidden" id="debtModal">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="debtModalTitle">Дал в долг</h3>
+        <button class="btn-icon" data-close-modal="debtModal">✕</button>
+      </div>
+      <form id="debtForm">
+        <input type="hidden" id="debtId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="debtPerson">Кто должен</label>
+            <input type="text" id="debtPerson" class="input" maxlength="100" required placeholder="Например: Саня" />
+          </div>
+          <div class="form-group">
+            <label for="debtAmount">Сумма</label>
+            <input type="number" id="debtAmount" class="input" step="0.01" min="0.01" required placeholder="0.00" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="debtDate">Дата</label>
+            <input type="date" id="debtDate" class="input" required />
+          </div>
+          <div class="form-group">
+            <label for="debtNote">Комментарий</label>
+            <input type="text" id="debtNote" class="input" maxlength="300" placeholder="На что / до какого числа" />
+          </div>
+        </div>
+        <label class="debt-check-inline">
+          <input type="checkbox" id="debtSettled" />
+          <span>Уже вернули</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger hidden" id="btnDeleteDebt">Удалить</button>
+          <div class="spacer"></div>
+          <button type="button" class="btn btn-secondary" data-close-modal="debtModal">Отмена</button>
+          <button type="submit" class="btn btn-primary">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
-  <script src="local_db.js?v=1.6"></script>
-  <script src="app.js?v=1.6"></script>
+  <script src="local_db.js?v=1.7"></script>
+  <script src="app.js?v=1.7"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

@@ -4,9 +4,11 @@ const state = {
   categories: [],
   summary: null,
   transactions: [],
+  debts: [],
   activeTab: "dashboard",
   donutMode: "expense",
   barMode: "months",
+  debtTab: "active",
   period: "this_month",
   dateFrom: "",
   dateTo: "",
@@ -126,6 +128,7 @@ async function refreshAll() {
   state.categories = data.categories;
   state.summary = data.summary;
   state.transactions = data.transactions;
+  state.debts = data.debts || [];
 
   applyTheme(state.settings.theme || "dark");
   $("settingCurrency").value = state.settings.currency || "₽";
@@ -170,6 +173,7 @@ function renderDashboard() {
   renderBarChart();
   renderBudgets();
   renderRecentTx();
+  renderDebts();
 }
 
 function renderDonut() {
@@ -368,6 +372,15 @@ function txRowHtml(t) {
     : t.category_name || "Без категории";
   const metaParts = [t.account_name];
   if (t.note) metaParts.push(t.note);
+  if (t.type === "expense" && Number(t.debt_amount) > 0) {
+    const own = Math.max(0, t.amount - Number(t.debt_amount));
+    const who = t.debt_person || "долг";
+    metaParts.push(
+      t.debt_settled
+        ? `✓ ${who} вернул(а) ${fmtMoney(t.debt_amount)}`
+        : `себе ${fmtMoney(own)} · вернёт ${who}: ${fmtMoney(t.debt_amount)}`
+    );
+  }
 
   const amountText =
     t.type === "income"
@@ -395,6 +408,61 @@ function renderRecentTx() {
     return;
   }
   list.innerHTML = recent.map(txRowHtml).join("");
+}
+
+function renderDebts() {
+  const listEl = $("debtsList");
+  if (!listEl) return;
+
+  const combined = [
+    ...state.debts.map((d) => ({
+      kind: "debt",
+      id: d.id,
+      person: d.person,
+      amount: Number(d.amount),
+      date: d.date,
+      note: d.note || "Дал в долг",
+      settled: Boolean(d.settled),
+    })),
+    ...state.transactions
+      .filter((t) => t.type === "expense" && Number(t.debt_amount) > 0)
+      .map((t) => ({
+        kind: "tx",
+        id: t.id,
+        person: t.debt_person || "Без имени",
+        amount: Number(t.debt_amount),
+        date: t.date,
+        note: `Из чека: ${t.category_name || "Расход"}${t.note ? " · " + t.note : ""}`,
+        settled: Boolean(t.debt_settled),
+      })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+  const activeTotal = combined.filter((d) => !d.settled).reduce((acc, d) => acc + d.amount, 0);
+  $("debtsTotalBadge").textContent = fmtMoney(activeTotal);
+
+  const visible = combined.filter((d) => (state.debtTab === "settled" ? d.settled : !d.settled));
+  if (visible.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">${
+      state.debtTab === "settled"
+        ? "Возвращённых долгов пока нет."
+        : "Никто ничего не должен 🎉"
+    }</div>`;
+    return;
+  }
+
+  listEl.innerHTML = visible
+    .map(
+      (d) => `
+      <div class="debt-row ${d.settled ? "settled" : ""}">
+        <input type="checkbox" class="debt-checkbox" data-debt-kind="${d.kind}" data-debt-id="${d.id}" ${d.settled ? "checked" : ""} title="Отметить возврат" />
+        <div class="debt-info" data-open-debt-kind="${d.kind}" data-open-debt-id="${d.id}">
+          <div class="debt-person">${esc(d.person)}</div>
+          <div class="debt-meta">${esc(d.date)} · ${esc(d.note)}</div>
+        </div>
+        <div class="debt-sum">${fmtMoney(d.amount)}</div>
+      </div>`
+    )
+    .join("");
 }
 
 function formatDateHeading(iso) {
@@ -529,6 +597,9 @@ function setTxModalType(type) {
   $("txCategoryGroup").classList.toggle("hidden", isTransfer);
   $("txToAccountGroup").classList.toggle("hidden", !isTransfer);
   $("txAccountLabel").textContent = isTransfer ? "Со счёта" : "Счёт";
+  if ($("txDebtSection")) {
+    $("txDebtSection").classList.toggle("hidden", type !== "expense");
+  }
 
   if (!isTransfer) {
     const cats = state.categories.filter((c) => c.type === type);
@@ -536,6 +607,14 @@ function setTxModalType(type) {
       .map((c) => `<option value="${c.id}">${esc(c.icon)} ${esc(c.name)}</option>`)
       .join("");
   }
+}
+
+function updateOwnSharePreview() {
+  const total = Number($("txAmount").value || 0);
+  const debt = Number($("txDebtAmount").value || 0);
+  const own = Math.max(0, total - debt);
+  $("txOwnShare").textContent = debt > 0 ? `Твои траты: ${fmtMoney(own)}` : "";
+  $("txDebtSettledWrap").classList.toggle("hidden", debt <= 0);
 }
 
 function openTxModal(tx = null) {
@@ -558,6 +637,9 @@ function openTxModal(tx = null) {
     if (tx.to_account_id) $("txToAccount").value = String(tx.to_account_id);
     $("txDate").value = tx.date;
     $("txNote").value = tx.note || "";
+    $("txDebtAmount").value = tx.debt_amount > 0 ? tx.debt_amount : "";
+    $("txDebtPerson").value = tx.debt_person || "";
+    $("txDebtSettled").checked = Boolean(tx.debt_settled);
     $("btnDeleteTx").classList.remove("hidden");
   } else {
     $("txModalTitle").textContent = "Новая операция";
@@ -566,10 +648,38 @@ function openTxModal(tx = null) {
     $("txAmount").value = "";
     $("txDate").value = todayISO();
     $("txNote").value = "";
+    $("txDebtAmount").value = "";
+    $("txDebtPerson").value = "";
+    $("txDebtSettled").checked = false;
     $("btnDeleteTx").classList.add("hidden");
   }
+  updateOwnSharePreview();
   openModal("txModal");
   setTimeout(() => $("txAmount").focus(), 50);
+}
+
+function openDebtModal(debt = null) {
+  if (debt) {
+    $("debtModalTitle").textContent = "Редактировать долг";
+    $("debtId").value = debt.id;
+    $("debtPerson").value = debt.person;
+    $("debtAmount").value = debt.amount;
+    $("debtDate").value = debt.date;
+    $("debtNote").value = debt.note || "";
+    $("debtSettled").checked = Boolean(debt.settled);
+    $("btnDeleteDebt").classList.remove("hidden");
+  } else {
+    $("debtModalTitle").textContent = "Дал в долг";
+    $("debtId").value = "";
+    $("debtPerson").value = "";
+    $("debtAmount").value = "";
+    $("debtDate").value = todayISO();
+    $("debtNote").value = "";
+    $("debtSettled").checked = false;
+    $("btnDeleteDebt").classList.add("hidden");
+  }
+  openModal("debtModal");
+  setTimeout(() => $("debtPerson").focus(), 50);
 }
 
 function openAccountModal(acc = null) {
@@ -744,9 +854,13 @@ function initEvents() {
     btn.addEventListener("click", () => setTxModalType(btn.dataset.txType));
   });
 
+  $("txAmount").addEventListener("input", updateOwnSharePreview);
+  $("txDebtAmount").addEventListener("input", updateOwnSharePreview);
+
   $("txForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("txId").value;
+    const debtAmt = currentTxType === "expense" ? Number($("txDebtAmount").value || 0) : 0;
     const payload = {
       type: currentTxType,
       amount: Number($("txAmount").value),
@@ -755,6 +869,9 @@ function initEvents() {
       to_account_id: currentTxType === "transfer" ? Number($("txToAccount").value) : null,
       date: $("txDate").value,
       note: $("txNote").value.trim(),
+      debt_amount: debtAmt,
+      debt_person: debtAmt > 0 ? $("txDebtPerson").value.trim() : "",
+      debt_settled: debtAmt > 0 ? $("txDebtSettled").checked : false,
     };
     try {
       if (id) {
@@ -917,6 +1034,93 @@ function initEvents() {
       await refreshAll();
     } catch (err) {
       toast(err.message, "error");
+    }
+  });
+
+  // Debts CRUD & toggle
+  document.querySelectorAll("#debtsFilter .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.debtTab = btn.dataset.debtTab;
+      document.querySelectorAll("#debtsFilter .seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderDebts();
+    });
+  });
+
+  $("btnNewDebt").addEventListener("click", () => openDebtModal());
+
+  $("debtForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("debtId").value;
+    const payload = {
+      person: $("debtPerson").value.trim(),
+      amount: Number($("debtAmount").value),
+      date: $("debtDate").value,
+      note: $("debtNote").value.trim(),
+      settled: $("debtSettled").checked,
+    };
+    try {
+      if (id) {
+        await api(`/api/debts/${id}`, { method: "PUT", body: JSON.stringify(payload) });
+        toast("Долг обновлён", "success");
+      } else {
+        await api("/api/debts", { method: "POST", body: JSON.stringify(payload) });
+        toast("Долг записан", "success");
+      }
+      closeModal("debtModal");
+      await refreshAll();
+      maybeAutoSync();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("btnDeleteDebt").addEventListener("click", async () => {
+    const id = $("debtId").value;
+    if (!id) return;
+    try {
+      await api(`/api/debts/${id}`, { method: "DELETE" });
+      toast("Запись о долге удалена", "success");
+      closeModal("debtModal");
+      await refreshAll();
+      maybeAutoSync();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("debtsList").addEventListener("change", async (e) => {
+    const cb = e.target.closest(".debt-checkbox");
+    if (!cb) return;
+    const kind = cb.dataset.debtKind;
+    const id = Number(cb.dataset.debtId);
+    const settled = cb.checked;
+    try {
+      if (kind === "tx") {
+        await api(`/api/transactions/${id}/settle`, { method: "POST", body: JSON.stringify({ settled }) });
+      } else {
+        await api(`/api/debts/${id}`, { method: "PUT", body: JSON.stringify({ settled }) });
+      }
+      toast(settled ? "Отмечено как возвращённое" : "Возвращено в активные долги", "success");
+      await refreshAll();
+      maybeAutoSync();
+    } catch (err) {
+      cb.checked = !settled;
+      toast(err.message, "error");
+    }
+  });
+
+  $("debtsList").addEventListener("click", (e) => {
+    const info = e.target.closest(".debt-info");
+    if (!info) return;
+    const kind = info.dataset.openDebtKind;
+    const id = Number(info.dataset.openDebtId);
+    if (kind === "tx") {
+      const tx = state.transactions.find((t) => t.id === id);
+      if (tx) openTxModal(tx);
+    } else {
+      const debt = state.debts.find((d) => d.id === id);
+      if (debt) openDebtModal(debt);
     }
   });
 
