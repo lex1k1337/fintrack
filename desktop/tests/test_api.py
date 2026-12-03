@@ -213,23 +213,32 @@ class FinTrackAPITests(unittest.TestCase):
         self.assertEqual(tx["debt_amount"], 2000.0)
         self.assertFalse(tx["debt_settled"])
 
-        # Отмечаем галочкой возврат долга по чеку
-        st, settled_tx = self._req("POST", f"/api/transactions/{tx['id']}/settle", {"settled": True})
+        # Отмечаем галочкой возврат долга по чеку на карту
+        st, settled_tx = self._req("POST", f"/api/transactions/{tx['id']}/settle", {"settled": True, "account_id": card_id})
         self.assertEqual(st, 200)
         self.assertTrue(settled_tx["debt_settled"])
 
-        # Отдельный долг ("Дал в долг")
+        # В сводке расходов учитываются только реальные траты (3000 - 2000 = 1000)
+        _, summary = self._req("GET", "/api/summary?from=2026-12-01&to=2026-12-31")
+        self.assertEqual(summary["total_expense"], 1000.0)
+        # Баланс карты после возврата 2000 ₽ равен -1000 ₽
+        self.assertEqual(summary["total_balance"], -1000.0)
+
+        # Отдельный долг ("Дал в долг") со счёта карты
         st, debt = self._req(
             "POST",
             "/api/debts",
-            {"person": "Саня", "amount": 5000, "date": "2026-12-03", "note": "До зарплаты"},
+            {"person": "Саня", "amount": 5000, "date": "2026-12-03", "note": "До зарплаты", "account_id": card_id},
         )
         self.assertEqual(st, 201)
         self.assertFalse(debt["settled"])
 
-        st, updated_debt = self._req("PUT", f"/api/debts/{debt['id']}", {"settled": True})
+        st, updated_debt = self._req("PUT", f"/api/debts/{debt['id']}", {"settled": True, "settled_account_id": card_id})
         self.assertEqual(st, 200)
         self.assertTrue(updated_debt["settled"])
+
+        _, summary2 = self._req("GET", "/api/summary?from=2026-12-01&to=2026-12-31")
+        self.assertEqual(summary2["total_balance"], -1000.0)
 
         _, backup = self._req("GET", "/api/export/json")
         self.assertEqual(len(backup["debts"]), 1)

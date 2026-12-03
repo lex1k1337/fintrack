@@ -125,6 +125,7 @@ class FinanceDB:
                     debt_amount REAL NOT NULL DEFAULT 0,
                     debt_person TEXT NOT NULL DEFAULT '',
                     debt_settled INTEGER NOT NULL DEFAULT 0,
+                    debt_settled_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
                     created_at TEXT NOT NULL
                 );
 
@@ -134,7 +135,9 @@ class FinanceDB:
                     amount REAL NOT NULL CHECK(amount > 0),
                     date TEXT NOT NULL,
                     note TEXT NOT NULL DEFAULT '',
+                    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
                     settled INTEGER NOT NULL DEFAULT 0,
+                    settled_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
                     created_at TEXT NOT NULL
                 );
 
@@ -155,6 +158,13 @@ class FinanceDB:
                 conn.execute("ALTER TABLE transactions ADD COLUMN debt_person TEXT NOT NULL DEFAULT ''")
             if "debt_settled" not in tx_cols:
                 conn.execute("ALTER TABLE transactions ADD COLUMN debt_settled INTEGER NOT NULL DEFAULT 0")
+            if "debt_settled_account_id" not in tx_cols:
+                conn.execute("ALTER TABLE transactions ADD COLUMN debt_settled_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL")
+            debt_cols = {r["name"] for r in conn.execute("PRAGMA table_info(debts)").fetchall()}
+            if "account_id" not in debt_cols:
+                conn.execute("ALTER TABLE debts ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL")
+            if "settled_account_id" not in debt_cols:
+                conn.execute("ALTER TABLE debts ADD COLUMN settled_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL")
             self._seed_defaults(conn)
 
     def _seed_defaults(self, conn: sqlite3.Connection) -> None:
@@ -207,10 +217,22 @@ class FinanceDB:
                                 WHEN t.type = 'transfer' AND t.account_id = a.id THEN -t.amount
                                 WHEN t.type = 'transfer' AND t.to_account_id = a.id THEN t.amount
                                 ELSE 0
+                            END +
+                            CASE
+                                WHEN t.type = 'expense' AND t.debt_settled = 1 AND t.debt_settled_account_id = a.id THEN t.debt_amount
+                                ELSE 0
                             END
                         )
                         FROM transactions t
-                        WHERE t.account_id = a.id OR t.to_account_id = a.id
+                        WHERE t.account_id = a.id OR t.to_account_id = a.id OR t.debt_settled_account_id = a.id
+                    ), 0) +
+                    COALESCE((
+                        SELECT SUM(
+                            CASE WHEN d.account_id = a.id THEN -d.amount ELSE 0 END +
+                            CASE WHEN d.settled = 1 AND d.settled_account_id = a.id THEN d.amount ELSE 0 END
+                        )
+                        FROM debts d
+                        WHERE d.account_id = a.id OR d.settled_account_id = a.id
                     ), 0) AS tx_delta
                 FROM accounts a
                 ORDER BY a.id ASC
@@ -438,7 +460,7 @@ class FinanceDB:
         sql = f"""
             SELECT
                 t.id, t.type, t.amount, t.category_id, t.account_id, t.to_account_id,
-                t.date, t.note, t.debt_amount, t.debt_person, t.debt_settled, t.created_at,
+                t.date, t.note, t.debt_amount, t.debt_person, t.debt_settled, t.debt_settled_account_id, t.created_at,
                 c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                 a.name AS account_name, a.icon AS account_icon,
                 ta.name AS to_account_name, ta.icon AS to_account_icon
@@ -478,7 +500,7 @@ class FinanceDB:
                 """
                 SELECT
                     t.id, t.type, t.amount, t.category_id, t.account_id, t.to_account_id,
-                    t.date, t.note, t.debt_amount, t.debt_person, t.debt_settled, t.created_at,
+                    t.date, t.note, t.debt_amount, t.debt_person, t.debt_settled, t.debt_settled_account_id, t.created_at,
                     c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                     a.name AS account_name, a.icon AS account_icon,
                     ta.name AS to_account_name, ta.icon AS to_account_icon
@@ -512,9 +534,13 @@ class FinanceDB:
             )
         return self._get_transaction(tx_id)
 
-    def toggle_tx_debt_settled(self, tx_id: int, settled: bool) -> dict[str, Any]:
+    def toggle_tx_debt_settled(self, tx_id: int, settled: bool, account_id: int | None = None) -> dict[str, Any]:
         with self._lock, self._connect() as conn:
-            cur = conn.execute("UPDATE transactions SET debt_settled = ? WHERE id = ?", (1 if settled else 0, tx_id))
+            settled_acc = int(account_id) if (settled and account_id) else None
+            cur = conn.execute(
+                "UPDATE transactions SET debt_settled = ?, debt_settled_account_id = ? WHERE id = ?",
+                (1 if settled else 0, settled_acc, tx_id),
+            )
             if cur.rowcount == 0:
                 raise LookupError("Операция не найдена.")
         return self._get_transaction(tx_id)
@@ -529,7 +555,7 @@ class FinanceDB:
     def list_debts(self) -> list[dict[str, Any]]:
         with self._lock, self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, person, amount, date, note, settled, created_at FROM debts ORDER BY settled ASC, date DESC, id DESC"
+                "SELECT id, person, amount, date, note, account_id, settled, settled_account_id, created_at FROM debts ORDER BY settled ASC, date DESC, id DESC"
             ).fetchall()
             res = []
             for r in rows:
@@ -552,12 +578,14 @@ class FinanceDB:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str):
             raise ValueError("Дата должна быть в формате ГГГГ-ММ-ДД.")
         note = str(data.get("note", "") or "").strip()[:300]
+        account_id = int(data["account_id"]) if data.get("account_id") else None
         settled = 1 if data.get("settled") else 0
+        settled_account_id = int(data["settled_account_id"]) if (settled and data.get("settled_account_id")) else None
         now = dt.datetime.now(dt.timezone.utc).isoformat()
         with self._lock, self._connect() as conn:
             cur = conn.execute(
-                "INSERT INTO debts (person, amount, date, note, settled, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (person, amount, date_str, note, settled, now),
+                "INSERT INTO debts (person, amount, date, note, account_id, settled, settled_account_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (person, amount, date_str, note, account_id, settled, settled_account_id, now),
             )
             debt_id = cur.lastrowid
             row = conn.execute("SELECT * FROM debts WHERE id = ?", (debt_id,)).fetchone()
@@ -578,10 +606,15 @@ class FinanceDB:
                 raise ValueError("Сумма долга должна быть больше нуля.")
             date_str = str(data.get("date", row["date"])).strip()
             note = str(data.get("note", row["note"]) or "").strip()[:300]
+            account_id = int(data["account_id"]) if data.get("account_id") else (None if "account_id" in data else row["account_id"])
             settled = 1 if data.get("settled", row["settled"]) else 0
+            if settled:
+                settled_account_id = int(data["settled_account_id"]) if data.get("settled_account_id") else (None if "settled_account_id" in data else row["settled_account_id"])
+            else:
+                settled_account_id = None
             conn.execute(
-                "UPDATE debts SET person = ?, amount = ?, date = ?, note = ?, settled = ? WHERE id = ?",
-                (person, amount, date_str, note, settled, debt_id),
+                "UPDATE debts SET person = ?, amount = ?, date = ?, note = ?, account_id = ?, settled = ?, settled_account_id = ? WHERE id = ?",
+                (person, amount, date_str, note, account_id, settled, settled_account_id, debt_id),
             )
             updated = conn.execute("SELECT * FROM debts WHERE id = ?", (debt_id,)).fetchone()
             d = dict(updated)
@@ -611,7 +644,7 @@ class FinanceDB:
                 f"""
                 SELECT
                     COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0) AS total_income,
-                    COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0) AS total_expense,
+                    COALESCE(SUM(CASE WHEN t.type = 'expense' THEN MAX(0, t.amount - t.debt_amount) ELSE 0 END), 0) AS total_expense,
                     COUNT(*) AS tx_count
                 FROM transactions t
                 {where_sql}
@@ -629,7 +662,7 @@ class FinanceDB:
                 for r in conn.execute(
                     f"""
                     SELECT c.id, c.name, c.icon, c.color, c.budget_limit,
-                           ROUND(COALESCE(SUM(t.amount), 0), 2) AS total
+                           ROUND(COALESCE(SUM(MAX(0, t.amount - t.debt_amount)), 0), 2) AS total
                     FROM categories c
                     LEFT JOIN transactions t ON t.category_id = c.id AND t.type = 'expense'
                         {"AND " + " AND ".join(clauses) if clauses else ""}
@@ -664,7 +697,7 @@ class FinanceDB:
                 SELECT
                     SUBSTR(date, 1, 7) AS month,
                     ROUND(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 2) AS income,
-                    ROUND(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 2) AS expense
+                    ROUND(SUM(CASE WHEN type = 'expense' THEN MAX(0, amount - debt_amount) ELSE 0 END), 2) AS expense
                 FROM transactions
                 WHERE type IN ('income', 'expense')
                 GROUP BY SUBSTR(date, 1, 7)
@@ -701,7 +734,7 @@ class FinanceDB:
                 SELECT
                     date,
                     ROUND(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 2) AS income,
-                    ROUND(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 2) AS expense
+                    ROUND(SUM(CASE WHEN type = 'expense' THEN MAX(0, amount - debt_amount) ELSE 0 END), 2) AS expense
                 FROM transactions
                 WHERE type IN ('income', 'expense') AND date >= ? AND date <= ?
                 GROUP BY date
@@ -791,7 +824,7 @@ class FinanceDB:
                 )
             for t in payload["transactions"]:
                 conn.execute(
-                    "INSERT INTO transactions (id, type, amount, category_id, account_id, to_account_id, date, note, debt_amount, debt_person, debt_settled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO transactions (id, type, amount, category_id, account_id, to_account_id, date, note, debt_amount, debt_person, debt_settled, debt_settled_account_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         int(t["id"]),
                         str(t["type"]),
@@ -804,19 +837,22 @@ class FinanceDB:
                         float(t.get("debt_amount", 0) or 0),
                         str(t.get("debt_person", "") or ""),
                         1 if t.get("debt_settled") else 0,
+                        t.get("debt_settled_account_id"),
                         str(t.get("created_at", now)),
                     ),
                 )
             for d in payload.get("debts", []):
                 conn.execute(
-                    "INSERT INTO debts (id, person, amount, date, note, settled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO debts (id, person, amount, date, note, account_id, settled, settled_account_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         int(d["id"]),
                         str(d["person"]),
                         float(d["amount"]),
                         str(d["date"]),
                         str(d.get("note", "")),
+                        d.get("account_id"),
                         1 if d.get("settled") else 0,
+                        d.get("settled_account_id"),
                         str(d.get("created_at", now)),
                     ),
                 )
@@ -1135,7 +1171,8 @@ def make_handler(db: FinanceDB, static_dir: Path):
                     self._send_json(201, debt)
                 elif m := re.fullmatch(r"/api/transactions/(\d+)/settle", path):
                     body = self._read_json()
-                    self._send_json(200, db.toggle_tx_debt_settled(int(m.group(1)), bool(body.get("settled", True))))
+                    acc_id = int(body["account_id"]) if body.get("account_id") else None
+                    self._send_json(200, db.toggle_tx_debt_settled(int(m.group(1)), bool(body.get("settled", True)), acc_id))
                 elif path == "/api/import/json":
                     stats = db.import_json(self._read_json())
                     self._send_json(200, {"imported": stats})

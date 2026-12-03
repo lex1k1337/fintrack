@@ -14,7 +14,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v1.7</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v1.8</span></div>
         </div>
       </div>
 
@@ -225,7 +225,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v1.7</span>
+              <span class="badge app-ver">v1.8</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -496,9 +496,13 @@
             <input type="date" id="debtDate" class="input" required />
           </div>
           <div class="form-group">
-            <label for="debtNote">Комментарий</label>
-            <input type="text" id="debtNote" class="input" maxlength="300" placeholder="На что / до какого числа" />
+            <label for="debtAccount">С какого счёта дал</label>
+            <select id="debtAccount" class="select"></select>
           </div>
+        </div>
+        <div class="form-group">
+          <label for="debtNote">Комментарий</label>
+          <input type="text" id="debtNote" class="input" maxlength="300" placeholder="На что / до какого числа" />
         </div>
         <label class="debt-check-inline">
           <input type="checkbox" id="debtSettled" />
@@ -511,6 +515,26 @@
           <button type="submit" class="btn btn-primary">Сохранить</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Модалка: Куда вернули долг -->
+  <div class="modal-backdrop hidden" id="settleModal">
+    <div class="modal" role="dialog" aria-modal="true" style="max-width:400px;">
+      <div class="modal-header">
+        <h3>Куда вернули деньги?</h3>
+        <button class="btn-icon" data-close-modal="settleModal">✕</button>
+      </div>
+      <p class="muted" id="settleInfo" style="margin-bottom:14px;"></p>
+      <div class="form-group">
+        <label for="settleAccount">Счёт зачисления</label>
+        <select id="settleAccount" class="select"></select>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="btnSettleOnly">Только отметить</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-primary" id="btnSettleCredit">Зачислить на счёт</button>
+      </div>
     </div>
   </div>
 

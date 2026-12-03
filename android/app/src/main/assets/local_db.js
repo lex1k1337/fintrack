@@ -69,6 +69,13 @@
           if (t.account_id === a.id) delta -= t.amount;
           if (t.to_account_id === a.id) delta += t.amount;
         }
+        if (t.type === "expense" && t.debt_settled && Number(t.debt_settled_account_id) === a.id) {
+          delta += Number(t.debt_amount || 0);
+        }
+      }
+      for (const d of db.debts || []) {
+        if (Number(d.account_id) === a.id) delta -= Number(d.amount || 0);
+        if (d.settled && Number(d.settled_account_id) === a.id) delta += Number(d.amount || 0);
       }
       return { ...a, balance: Math.round((Number(a.initial_balance || 0) + delta) * 100) / 100 };
     });
@@ -128,11 +135,13 @@
     if (from) txs = txs.filter((t) => t.date >= from);
     if (to) txs = txs.filter((t) => t.date <= to);
 
+    const ownExpense = (t) => Math.max(0, Number(t.amount || 0) - Number(t.debt_amount || 0));
+
     let total_income = 0;
     let total_expense = 0;
     for (const t of txs) {
       if (t.type === "income") total_income += t.amount;
-      else if (t.type === "expense") total_expense += t.amount;
+      else if (t.type === "expense") total_expense += ownExpense(t);
     }
     total_income = Math.round(total_income * 100) / 100;
     total_expense = Math.round(total_expense * 100) / 100;
@@ -144,7 +153,7 @@
       .map((c) => {
         const total = txs
           .filter((t) => t.type === "expense" && t.category_id === c.id)
-          .reduce((acc, t) => acc + t.amount, 0);
+          .reduce((acc, t) => acc + ownExpense(t), 0);
         return { ...c, total: Math.round(total * 100) / 100 };
       })
       .filter((c) => c.total > 0 || c.budget_limit > 0)
@@ -168,7 +177,7 @@
       if (!monthMap.has(m)) monthMap.set(m, { month: m, income: 0, expense: 0 });
       const entry = monthMap.get(m);
       if (t.type === "income") entry.income += t.amount;
-      else entry.expense += t.amount;
+      else entry.expense += ownExpense(t);
     }
     const monthly = Array.from(monthMap.values())
       .sort((a, b) => a.month.localeCompare(b.month))
@@ -185,7 +194,7 @@
       if (!dailyMap.has(t.date)) dailyMap.set(t.date, { income: 0, expense: 0 });
       const e = dailyMap.get(t.date);
       if (t.type === "income") e.income += t.amount;
-      else e.expense += t.amount;
+      else e.expense += ownExpense(t);
     }
 
     const pad = (n) => String(n).padStart(2, "0");
@@ -430,7 +439,9 @@
           amount,
           date,
           note: String(body.note || "").trim().slice(0, 300),
+          account_id: body.account_id ? Number(body.account_id) : null,
           settled: Boolean(body.settled),
+          settled_account_id: body.settled && body.settled_account_id ? Number(body.settled_account_id) : null,
           created_at: new Date().toISOString(),
         };
         db.debts.push(debt);
@@ -453,7 +464,14 @@
         }
         if (body.date !== undefined) debt.date = String(body.date).trim();
         if (body.note !== undefined) debt.note = String(body.note || "").trim().slice(0, 300);
-        if (body.settled !== undefined) debt.settled = Boolean(body.settled);
+        if (body.account_id !== undefined) debt.account_id = body.account_id ? Number(body.account_id) : null;
+        if (body.settled !== undefined) {
+          debt.settled = Boolean(body.settled);
+          if (!debt.settled) debt.settled_account_id = null;
+        }
+        if (body.settled_account_id !== undefined && debt.settled) {
+          debt.settled_account_id = body.settled_account_id ? Number(body.settled_account_id) : null;
+        }
         saveDB(db);
         return debt;
       }
@@ -468,6 +486,7 @@
         const tx = db.transactions.find((t) => t.id === id);
         if (!tx) throw new Error("Операция не найдена.");
         tx.debt_settled = Boolean(body.settled);
+        tx.debt_settled_account_id = tx.debt_settled && body.account_id ? Number(body.account_id) : null;
         saveDB(db);
         return enrichTx(db, tx);
       }

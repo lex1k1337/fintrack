@@ -481,8 +481,9 @@ function renderTransactions() {
   const txs = state.transactions;
   $("txCountBadge").textContent = txs.length;
 
+  const ownExp = (t) => Math.max(0, t.amount - Number(t.debt_amount || 0));
   const inc = txs.filter((t) => t.type === "income").reduce((a, t) => a + t.amount, 0);
-  const exp = txs.filter((t) => t.type === "expense").reduce((a, t) => a + t.amount, 0);
+  const exp = txs.filter((t) => t.type === "expense").reduce((a, t) => a + ownExp(t), 0);
   $("txFilteredTotals").innerHTML = `
     <span style="color:var(--income)">+${fmtMoney(inc)}</span>
     <span style="color:var(--expense)">−${fmtMoney(exp)}</span>
@@ -498,7 +499,7 @@ function renderTransactions() {
     if (!dayTotals.has(t.date)) dayTotals.set(t.date, { income: 0, expense: 0 });
     const d = dayTotals.get(t.date);
     if (t.type === "income") d.income += t.amount;
-    else if (t.type === "expense") d.expense += t.amount;
+    else if (t.type === "expense") d.expense += ownExp(t);
   }
 
   let html = "";
@@ -659,12 +660,18 @@ function openTxModal(tx = null) {
 }
 
 function openDebtModal(debt = null) {
+  const accOptions =
+    `<option value="">Не списывать со счёта</option>` +
+    state.accounts.map((a) => `<option value="${a.id}">${esc(a.icon)} ${esc(a.name)} (${fmtMoney(a.balance)})</option>`).join("");
+  $("debtAccount").innerHTML = accOptions;
+
   if (debt) {
     $("debtModalTitle").textContent = "Редактировать долг";
     $("debtId").value = debt.id;
     $("debtPerson").value = debt.person;
     $("debtAmount").value = debt.amount;
     $("debtDate").value = debt.date;
+    $("debtAccount").value = debt.account_id ? String(debt.account_id) : "";
     $("debtNote").value = debt.note || "";
     $("debtSettled").checked = Boolean(debt.settled);
     $("btnDeleteDebt").classList.remove("hidden");
@@ -674,12 +681,27 @@ function openDebtModal(debt = null) {
     $("debtPerson").value = "";
     $("debtAmount").value = "";
     $("debtDate").value = todayISO();
+    $("debtAccount").value = state.accounts[0] ? String(state.accounts[0].id) : "";
     $("debtNote").value = "";
     $("debtSettled").checked = false;
     $("btnDeleteDebt").classList.add("hidden");
   }
   openModal("debtModal");
   setTimeout(() => $("debtPerson").focus(), 50);
+}
+
+let pendingSettle = null;
+
+function openSettleModal(kind, id, person, amount, defaultAccId) {
+  pendingSettle = { kind, id };
+  $("settleInfo").textContent = `${person} возвращает ${fmtMoney(amount)}`;
+  $("settleAccount").innerHTML = state.accounts
+    .map((a) => `<option value="${a.id}">${esc(a.icon)} ${esc(a.name)} (${fmtMoney(a.balance)})</option>`)
+    .join("");
+  if (defaultAccId && state.accounts.some((a) => a.id === Number(defaultAccId))) {
+    $("settleAccount").value = String(defaultAccId);
+  }
+  openModal("settleModal");
 }
 
 function openAccountModal(acc = null) {
@@ -1052,12 +1074,16 @@ function initEvents() {
   $("debtForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("debtId").value;
+    const accVal = $("debtAccount").value;
+    const settled = $("debtSettled").checked;
     const payload = {
       person: $("debtPerson").value.trim(),
       amount: Number($("debtAmount").value),
       date: $("debtDate").value,
+      account_id: accVal ? Number(accVal) : null,
       note: $("debtNote").value.trim(),
-      settled: $("debtSettled").checked,
+      settled,
+      settled_account_id: settled && accVal ? Number(accVal) : null,
     };
     try {
       if (id) {
@@ -1089,23 +1115,86 @@ function initEvents() {
     }
   });
 
+  async function applySettle(kind, id, settled, accountId = null) {
+    if (kind === "tx") {
+      await api(`/api/transactions/${id}/settle`, {
+        method: "POST",
+        body: JSON.stringify({ settled, account_id: accountId }),
+      });
+    } else {
+      await api(`/api/debts/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ settled, settled_account_id: accountId }),
+      });
+    }
+    toast(
+      settled
+        ? accountId
+          ? "Долг закрыт, баланс счёта пополнен"
+          : "Отмечено как возвращённое"
+        : "Возвращено в активные долги",
+      "success"
+    );
+    await refreshAll();
+    maybeAutoSync();
+  }
+
+  $("btnSettleOnly").addEventListener("click", async () => {
+    if (!pendingSettle) return;
+    const { kind, id } = pendingSettle;
+    pendingSettle = null;
+    closeModal("settleModal");
+    try {
+      await applySettle(kind, id, true, null);
+    } catch (err) {
+      toast(err.message, "error");
+      await refreshAll();
+    }
+  });
+
+  $("btnSettleCredit").addEventListener("click", async () => {
+    if (!pendingSettle) return;
+    const { kind, id } = pendingSettle;
+    const accId = Number($("settleAccount").value);
+    pendingSettle = null;
+    closeModal("settleModal");
+    try {
+      await applySettle(kind, id, true, accId);
+    } catch (err) {
+      toast(err.message, "error");
+      await refreshAll();
+    }
+  });
+
   $("debtsList").addEventListener("change", async (e) => {
     const cb = e.target.closest(".debt-checkbox");
     if (!cb) return;
     const kind = cb.dataset.debtKind;
     const id = Number(cb.dataset.debtId);
     const settled = cb.checked;
-    try {
+    if (settled) {
+      let person = "";
+      let amount = 0;
+      let defaultAccId = state.accounts[0]?.id;
       if (kind === "tx") {
-        await api(`/api/transactions/${id}/settle`, { method: "POST", body: JSON.stringify({ settled }) });
+        const tx = state.transactions.find((t) => t.id === id);
+        person = tx?.debt_person || "Должник";
+        amount = Number(tx?.debt_amount || 0);
+        defaultAccId = tx?.account_id || defaultAccId;
       } else {
-        await api(`/api/debts/${id}`, { method: "PUT", body: JSON.stringify({ settled }) });
+        const d = state.debts.find((x) => x.id === id);
+        person = d?.person || "Должник";
+        amount = Number(d?.amount || 0);
+        defaultAccId = d?.account_id || defaultAccId;
       }
-      toast(settled ? "Отмечено как возвращённое" : "Возвращено в активные долги", "success");
-      await refreshAll();
-      maybeAutoSync();
+      cb.checked = false;
+      openSettleModal(kind, id, person, amount, defaultAccId);
+      return;
+    }
+    try {
+      await applySettle(kind, id, false, null);
     } catch (err) {
-      cb.checked = !settled;
+      cb.checked = true;
       toast(err.message, "error");
     }
   });
