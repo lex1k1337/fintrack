@@ -608,12 +608,71 @@ function setTxModalType(type) {
   }
 }
 
+function evalAmountExpr(raw) {
+  const s = String(raw ?? "").replaceAll(",", ".").replaceAll(/\s+/g, "");
+  if (!s) return NaN;
+  if (!/^[0-9.+\-*/()]+$/.test(s)) return NaN;
+  let pos = 0;
+  function parseExpr() {
+    let val = parseTerm();
+    while (pos < s.length && (s[pos] === "+" || s[pos] === "-")) {
+      const op = s[pos++];
+      const rhs = parseTerm();
+      val = op === "+" ? val + rhs : val - rhs;
+    }
+    return val;
+  }
+  function parseTerm() {
+    let val = parseFactor();
+    while (pos < s.length && (s[pos] === "*" || s[pos] === "/")) {
+      const op = s[pos++];
+      const rhs = parseFactor();
+      if (op === "/") {
+        if (rhs === 0) return NaN;
+        val /= rhs;
+      } else {
+        val *= rhs;
+      }
+    }
+    return val;
+  }
+  function parseFactor() {
+    if (s[pos] === "+" || s[pos] === "-") {
+      const sign = s[pos++] === "-" ? -1 : 1;
+      return sign * parseFactor();
+    }
+    if (s[pos] === "(") {
+      pos++;
+      const val = parseExpr();
+      if (s[pos] !== ")") return NaN;
+      pos++;
+      return val;
+    }
+    const start = pos;
+    let dots = 0;
+    while (pos < s.length && ((s[pos] >= "0" && s[pos] <= "9") || s[pos] === ".")) {
+      if (s[pos] === ".") dots++;
+      pos++;
+    }
+    if (pos === start || dots > 1) return NaN;
+    return Number(s.slice(start, pos));
+  }
+  const res = parseExpr();
+  if (pos !== s.length || !Number.isFinite(res)) return NaN;
+  return Math.round(res * 100) / 100;
+}
+
 function updateOwnSharePreview() {
-  const total = Number($("txAmount").value || 0);
-  const debt = Number($("txDebtAmount").value || 0);
-  const own = Math.max(0, total - debt);
-  $("txOwnShare").textContent = debt > 0 ? `Твои траты: ${fmtMoney(own)}` : "";
-  $("txDebtSettledWrap").classList.toggle("hidden", debt <= 0);
+  const rawAmt = $("txAmount").value;
+  const total = evalAmountExpr(rawAmt);
+  const hasOp = /[+\-*/]/.test(rawAmt.replace(/^-/, ""));
+  $("txAmountCalc").textContent = hasOp && Number.isFinite(total) ? `= ${fmtMoney(total)}` : "";
+  const debt = evalAmountExpr($("txDebtAmount").value);
+  const safeTotal = Number.isFinite(total) ? total : 0;
+  const safeDebt = Number.isFinite(debt) && debt > 0 ? debt : 0;
+  const own = Math.max(0, safeTotal - safeDebt);
+  $("txOwnShare").textContent = safeDebt > 0 ? `Твои траты: ${fmtMoney(own)}` : "";
+  $("txDebtSettledWrap").classList.toggle("hidden", safeDebt <= 0);
 }
 
 function openTxModal(tx = null) {
@@ -896,13 +955,33 @@ function initEvents() {
   $("txAmount").addEventListener("input", updateOwnSharePreview);
   $("txDebtAmount").addEventListener("input", updateOwnSharePreview);
 
+  for (const fieldId of ["txAmount", "txDebtAmount", "debtAmount"]) {
+    $(fieldId).addEventListener("blur", () => {
+      const val = evalAmountExpr($(fieldId).value);
+      if (Number.isFinite(val) && val >= 0) {
+        $(fieldId).value = val === 0 && fieldId === "txDebtAmount" ? "" : String(val);
+        updateOwnSharePreview();
+      }
+    });
+  }
+
   $("txForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("txId").value;
-    const debtAmt = currentTxType === "expense" ? Number($("txDebtAmount").value || 0) : 0;
+    const parsedAmt = evalAmountExpr($("txAmount").value);
+    if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+      toast("Введите корректную сумму", "error");
+      return;
+    }
+    const parsedDebt = $("txDebtAmount").value.trim() ? evalAmountExpr($("txDebtAmount").value) : 0;
+    if (!Number.isFinite(parsedDebt) || parsedDebt < 0) {
+      toast("Введите корректную сумму долга", "error");
+      return;
+    }
+    const debtAmt = currentTxType === "expense" ? parsedDebt : 0;
     const payload = {
       type: currentTxType,
-      amount: Number($("txAmount").value),
+      amount: parsedAmt,
       category_id: currentTxType === "transfer" ? null : Number($("txCategory").value),
       account_id: Number($("txAccount").value),
       to_account_id: currentTxType === "transfer" ? Number($("txToAccount").value) : null,
@@ -1112,9 +1191,14 @@ function initEvents() {
     const id = $("debtId").value;
     const accVal = $("debtAccount").value;
     const settled = $("debtSettled").checked;
+    const parsedDebt = evalAmountExpr($("debtAmount").value);
+    if (!Number.isFinite(parsedDebt) || parsedDebt <= 0) {
+      toast("Введите корректную сумму долга", "error");
+      return;
+    }
     const payload = {
       person: $("debtPerson").value.trim(),
-      amount: Number($("debtAmount").value),
+      amount: parsedDebt,
       date: $("debtDate").value,
       account_id: accVal ? Number(accVal) : null,
       note: $("debtNote").value.trim(),

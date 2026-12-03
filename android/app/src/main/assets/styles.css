@@ -319,6 +319,16 @@ input, select, button, textarea {
   box-shadow: 0 0 0 3px rgba(79, 134, 255, 0.22);
 }
 
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
 .input-lg {
   font-size: 26px;
   font-weight: 700;

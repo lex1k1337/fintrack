@@ -18,7 +18,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v2.3</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v2.4</span></div>
         </div>
       </div>
 
@@ -229,7 +229,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v2.3</span>
+              <span class="badge app-ver">v2.4</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -323,8 +323,11 @@
         </div>
 
         <div class="form-group">
-          <label for="txAmount">Сумма</label>
-          <input type="number" id="txAmount" class="input input-lg" step="0.01" min="0.01" placeholder="0.00" required />
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <label for="txAmount">Сумма</label>
+            <span id="txAmountCalc" class="muted" style="font-size:12.5px;font-weight:600;color:var(--primary);"></span>
+          </div>
+          <input type="text" inputmode="decimal" id="txAmount" class="input input-lg" placeholder="0.00 или 150+250" required />
         </div>
 
         <div class="form-row">
@@ -361,7 +364,7 @@
           <div class="form-row" style="margin-top:8px;">
             <div class="form-group" style="margin-bottom:0;">
               <label for="txDebtAmount">Сколько вернут</label>
-              <input type="number" id="txDebtAmount" class="input" step="0.01" min="0" placeholder="0" />
+              <input type="text" inputmode="decimal" id="txDebtAmount" class="input" placeholder="0 или 500+300" />
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label for="txDebtPerson">Кто должен</label>
@@ -484,7 +487,7 @@
           </div>
           <div class="form-group">
             <label for="debtAmount">Сумма</label>
-            <input type="number" id="debtAmount" class="input" step="0.01" min="0.01" required placeholder="0.00" />
+            <input type="text" inputmode="decimal" id="debtAmount" class="input" required placeholder="0.00 или 500+500" />
           </div>
         </div>
         <div class="form-row">

@@ -1,10 +1,10 @@
-const CACHE_NAME = "fintrack-pwa-v14";
+const CACHE_NAME = "fintrack-pwa-v15";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=2.3",
-  "./local_db.js?v=2.3",
-  "./app.js?v=2.3",
+  "./styles.css?v=2.4",
+  "./local_db.js?v=2.4",
+  "./app.js?v=2.4",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png"
