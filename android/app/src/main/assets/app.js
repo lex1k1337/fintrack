@@ -571,11 +571,17 @@ function populateFilterSelects() {
 
 // ---------- Modals ----------
 function openModal(id) {
-  $(id).classList.remove("hidden");
+  const dlg = $(id);
+  if (dlg && typeof dlg.showModal === "function" && !dlg.open) {
+    dlg.showModal();
+  }
 }
 
 function closeModal(id) {
-  $(id).classList.add("hidden");
+  const dlg = $(id);
+  if (dlg && typeof dlg.close === "function" && dlg.open) {
+    dlg.close();
+  }
 }
 
 let currentTxType = "expense";
@@ -743,15 +749,28 @@ function openCategoryModal(cat = null) {
 }
 
 function switchTab(tab) {
-  state.activeTab = tab;
-  $("pageTitle").textContent = TAB_TITLES[tab] || "FinTrack";
-  document.querySelectorAll(".nav-item, .mobile-nav-item").forEach((el) => {
-    el.classList.toggle("active", el.dataset.tab === tab);
+  if (state.activeTab === tab) return;
+  const updateDOM = () => {
+    state.activeTab = tab;
+    $("pageTitle").textContent = TAB_TITLES[tab] || "FinTrack";
+    document.querySelectorAll(".nav-item, .mobile-nav-item").forEach((el) => {
+      el.classList.toggle("active", el.dataset.tab === tab);
+    });
+    document.querySelectorAll(".tab-panel").forEach((el) => {
+      el.classList.toggle("active", el.id === `tab-${tab}`);
+    });
+    $("periodBar").classList.toggle("hidden", tab === "manage" || tab === "settings");
+  };
+
+  if (!document.startViewTransition) {
+    updateDOM();
+    $("pageTitle")?.focus({ preventScroll: true });
+    return;
+  }
+  const transition = document.startViewTransition(updateDOM);
+  transition.finished.finally(() => {
+    $("pageTitle")?.focus({ preventScroll: true });
   });
-  document.querySelectorAll(".tab-panel").forEach((el) => {
-    el.classList.toggle("active", el.id === `tab-${tab}`);
-  });
-  $("periodBar").classList.toggle("hidden", tab === "manage" || tab === "settings");
 }
 
 // ---------- Event Listeners ----------
@@ -770,11 +789,17 @@ function initEvents() {
     btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
   });
 
-  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) backdrop.classList.add("hidden");
-    });
-  });
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    const outside = (e, dialog) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+      let pressedOutside = false;
+      dialog.addEventListener("pointerdown", (e) => { pressedOutside = outside(e, dialog); });
+      dialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e, dialog)) dialog.close(); });
+    }
+  }
 
   // Период
   $("periodPreset").addEventListener("change", async (e) => {
@@ -1302,12 +1327,6 @@ function initEvents() {
     }
   });
 
-  // Keyboard shortcut: Esc closes modal
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      document.querySelectorAll(".modal-backdrop").forEach((m) => m.classList.add("hidden"));
-    }
-  });
 }
 
 (async function init() {

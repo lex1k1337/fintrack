@@ -420,11 +420,11 @@
           categories: db.categories,
           summary: computeSummary(db, params.get("from"), params.get("to")),
           transactions: filterTransactions(db, params),
-          debts: [...db.debts].sort((a, b) => Number(a.settled) - Number(b.settled) || b.date.localeCompare(a.date) || b.id - a.id),
+          debts: db.debts.toSorted((a, b) => Number(a.settled) - Number(b.settled) || b.date.localeCompare(a.date) || b.id - a.id),
         };
       }
       if (method === "GET" && path === "/api/debts") {
-        return [...db.debts].sort((a, b) => Number(a.settled) - Number(b.settled) || b.date.localeCompare(a.date) || b.id - a.id);
+        return db.debts.toSorted((a, b) => Number(a.settled) - Number(b.settled) || b.date.localeCompare(a.date) || b.id - a.id);
       }
       if (method === "POST" && path === "/api/debts") {
         const person = String(body.person || "").trim().slice(0, 100);

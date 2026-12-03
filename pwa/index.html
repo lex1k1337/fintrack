@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
   <meta name="theme-color" content="#0b0f17" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>FinTrack — Учёт личных финансов</title>
-  <link rel="stylesheet" href="styles.css?v=1.8" />
+  <link rel="stylesheet" href="styles.css?v=2.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -17,7 +18,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v1.8</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v2.0</span></div>
         </div>
       </div>
 
@@ -51,7 +52,7 @@
     <main class="main">
       <header class="topbar">
         <div class="topbar-left">
-          <h1 class="page-title" id="pageTitle">Дашборд</h1>
+          <h1 class="page-title" id="pageTitle" tabindex="-1">Дашборд</h1>
           <div class="period-bar" id="periodBar">
             <select id="periodPreset" class="select-pill" aria-label="Период">
               <option value="this_month">Этот месяц</option>
@@ -228,7 +229,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v1.8</span>
+              <span class="badge app-ver">v2.0</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -309,12 +310,11 @@
   </nav>
 
   <!-- Модалка: Операция -->
-  <div class="modal-backdrop hidden" id="txModal">
-    <div class="modal" role="dialog" aria-modal="true">
-      <div class="modal-header">
-        <h3 id="txModalTitle">Новая операция</h3>
-        <button class="btn-icon" data-close-modal="txModal">✕</button>
-      </div>
+  <dialog class="modal" id="txModal" closedby="any" aria-labelledby="txModalTitle">
+    <div class="modal-header">
+      <h2 id="txModalTitle">Новая операция</h2>
+      <button type="button" class="btn-icon" data-close-modal="txModal" aria-label="Закрыть">✕</button>
+    </div>
       <form id="txForm">
         <input type="hidden" id="txId" />
         <div class="segmented segmented-full" id="txTypeSwitch">
@@ -382,16 +382,14 @@
           <button type="submit" class="btn btn-primary">Сохранить</button>
         </div>
       </form>
-    </div>
-  </div>
+  </dialog>
 
   <!-- Модалка: Счёт -->
-  <div class="modal-backdrop hidden" id="accountModal">
-    <div class="modal" role="dialog" aria-modal="true">
-      <div class="modal-header">
-        <h3 id="accModalTitle">Новый счёт</h3>
-        <button class="btn-icon" data-close-modal="accountModal">✕</button>
-      </div>
+  <dialog class="modal" id="accountModal" closedby="any" aria-labelledby="accModalTitle">
+    <div class="modal-header">
+      <h2 id="accModalTitle">Новый счёт</h2>
+      <button type="button" class="btn-icon" data-close-modal="accountModal" aria-label="Закрыть">✕</button>
+    </div>
       <form id="accountForm">
         <input type="hidden" id="accId" />
         <div class="form-group">
@@ -428,16 +426,14 @@
           <button type="submit" class="btn btn-primary">Сохранить</button>
         </div>
       </form>
-    </div>
-  </div>
+  </dialog>
 
   <!-- Модалка: Категория -->
-  <div class="modal-backdrop hidden" id="categoryModal">
-    <div class="modal" role="dialog" aria-modal="true">
-      <div class="modal-header">
-        <h3 id="catModalTitle">Новая категория</h3>
-        <button class="btn-icon" data-close-modal="categoryModal">✕</button>
-      </div>
+  <dialog class="modal" id="categoryModal" closedby="any" aria-labelledby="catModalTitle">
+    <div class="modal-header">
+      <h2 id="catModalTitle">Новая категория</h2>
+      <button type="button" class="btn-icon" data-close-modal="categoryModal" aria-label="Закрыть">✕</button>
+    </div>
       <form id="categoryForm">
         <input type="hidden" id="catId" />
         <div class="form-row">
@@ -472,16 +468,14 @@
           <button type="submit" class="btn btn-primary">Сохранить</button>
         </div>
       </form>
-    </div>
-  </div>
+  </dialog>
 
   <!-- Модалка: Долг -->
-  <div class="modal-backdrop hidden" id="debtModal">
-    <div class="modal" role="dialog" aria-modal="true">
-      <div class="modal-header">
-        <h3 id="debtModalTitle">Дал в долг</h3>
-        <button class="btn-icon" data-close-modal="debtModal">✕</button>
-      </div>
+  <dialog class="modal" id="debtModal" closedby="any" aria-labelledby="debtModalTitle">
+    <div class="modal-header">
+      <h2 id="debtModalTitle">Дал в долг</h2>
+      <button type="button" class="btn-icon" data-close-modal="debtModal" aria-label="Закрыть">✕</button>
+    </div>
       <form id="debtForm">
         <input type="hidden" id="debtId" />
         <div class="form-row">
@@ -519,16 +513,14 @@
           <button type="submit" class="btn btn-primary">Сохранить</button>
         </div>
       </form>
-    </div>
-  </div>
+  </dialog>
 
   <!-- Модалка: Куда вернули долг -->
-  <div class="modal-backdrop hidden" id="settleModal">
-    <div class="modal" role="dialog" aria-modal="true" style="max-width:400px;">
-      <div class="modal-header">
-        <h3>Куда вернули деньги?</h3>
-        <button class="btn-icon" data-close-modal="settleModal">✕</button>
-      </div>
+  <dialog class="modal" id="settleModal" closedby="any" aria-labelledby="settleModalTitle" style="max-width:400px;">
+    <div class="modal-header">
+      <h2 id="settleModalTitle">Куда вернули деньги?</h2>
+      <button type="button" class="btn-icon" data-close-modal="settleModal" aria-label="Закрыть">✕</button>
+    </div>
       <p class="muted" id="settleInfo" style="margin-bottom:14px;"></p>
       <div class="form-group">
         <label for="settleAccount">Счёт зачисления</label>
@@ -539,12 +531,11 @@
         <div class="spacer"></div>
         <button type="button" class="btn btn-primary" id="btnSettleCredit">Зачислить на счёт</button>
       </div>
-    </div>
-  </div>
+  </dialog>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="local_db.js?v=1.8"></script>
-  <script src="app.js?v=1.8"></script>
+  <script src="local_db.js?v=2.0"></script>
+  <script src="app.js?v=2.0"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

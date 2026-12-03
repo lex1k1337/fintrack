@@ -1,5 +1,6 @@
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0b0f17;
   --bg-elevated: #121826;
   --bg-card: #161e2e;
@@ -16,10 +17,13 @@
   --transfer: #8b5cf6;
   --transfer-bg: rgba(139, 92, 246, 0.14);
   --warn: #f59e0b;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --scrollbar-thumb: #334155;
+  --scrollbar-track: #0b0f17;
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg: #f4f6fb;
   --bg-elevated: #ffffff;
   --bg-card: #ffffff;
@@ -36,7 +40,20 @@
   --transfer: #7c3aed;
   --transfer-bg: rgba(124, 58, 237, 0.12);
   --warn: #d97706;
-  --shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
+  --shadow: 0 8px 26px rgba(15, 23, 42, 0.06);
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-track: #f4f6fb;
+}
+
+html {
+  accent-color: var(--primary);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 999px; }
+  ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
 }
 
 * {
@@ -772,25 +789,28 @@ html, body {
   gap: 12px;
 }
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  z-index: 100;
-}
-
-.modal {
+dialog.modal {
   background: var(--bg-card);
+  color: var(--text);
   border: 1px solid var(--border);
   border-radius: 18px;
-  width: 100%;
-  max-width: 480px;
+  width: min(480px, calc(100vw - 32px));
+  max-height: 90dvh;
+  overflow-y: auto;
   padding: 20px 22px;
+  margin: auto;
   box-shadow: var(--shadow);
+}
+
+dialog.modal:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.modal::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(6px);
 }
 
 .modal-header {
@@ -800,7 +820,24 @@ html, body {
   margin-bottom: 16px;
 }
 
-.modal-header h3 { margin: 0; font-size: 17px; }
+.modal-header h2, .modal-header h3 { margin: 0; font-size: 17px; }
+
+.page-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  width: fit-content;
+  view-transition-name: page-title;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
 
 .modal-actions {
   display: flex;
