@@ -262,6 +262,29 @@ class FinTrackAPITests(unittest.TestCase):
         st, _ = self._req("DELETE", f"/api/debts/{debt['id']}")
         self.assertEqual(st, 200)
 
+    def test_batch_transactions(self):
+        _, boot = self._req("GET", "/api/bootstrap")
+        card_id = boot["accounts"][0]["id"]
+        food_id = next(c["id"] for c in boot["categories"] if c["type"] == "expense")
+        sal_id = next(c["id"] for c in boot["categories"] if c["type"] == "income")
+
+        st, res = self._req(
+            "POST",
+            "/api/transactions/batch",
+            {
+                "items": [
+                    {"type": "expense", "amount": 450, "category_id": food_id, "account_id": card_id, "date": "2026-12-28", "note": "Магнит"},
+                    {"type": "expense", "amount": 220, "category_id": food_id, "account_id": card_id, "date": "2026-12-28", "note": "Кофе"},
+                    {"type": "income", "amount": 1000, "category_id": sal_id, "account_id": card_id, "date": "2026-12-28", "note": "Бонус"},
+                ]
+            },
+        )
+        self.assertEqual(st, 201)
+        self.assertEqual(res["inserted"], 3)
+
+        _, summary = self._req("GET", "/api/summary?from=2026-12-01&to=2026-12-31")
+        self.assertEqual(summary["total_balance"], 330.0)
+
 
 if __name__ == "__main__":
     unittest.main()

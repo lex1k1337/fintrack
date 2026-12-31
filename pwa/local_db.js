@@ -515,6 +515,20 @@
         saveDB(db);
         return enrichTx(db, tx);
       }
+      if (method === "POST" && path === "/api/transactions/batch") {
+        const items = Array.isArray(body.items) ? body.items : [];
+        if (items.length === 0) throw new Error("Список операций пуст.");
+        const now = new Date().toISOString();
+        const created = [];
+        for (const item of items) {
+          const clean = validateTx(db, item);
+          const tx = { id: db.nextId.transactions++, ...clean, created_at: now };
+          db.transactions.push(tx);
+          created.push(enrichTx(db, tx));
+        }
+        saveDB(db);
+        return { inserted: created.length, items: created };
+      }
       if (method === "PUT" && path.startsWith("/api/transactions/")) {
         const id = Number(path.split("/").pop());
         const idx = db.transactions.findIndex((t) => t.id === id);

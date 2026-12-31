@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <title>FinTrack — Учёт личных финансов</title>
-  <link rel="stylesheet" href="styles.css?v=3.2" />
+  <link rel="stylesheet" href="styles.css?v=3.3" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.2</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.3</span></div>
         </div>
       </div>
 
@@ -44,9 +44,12 @@
         </button>
       </nav>
 
-      <div class="sidebar-footer">
+      <div class="sidebar-footer" style="display:flex;flex-direction:column;gap:8px;">
         <button class="btn btn-primary btn-block" id="btnNewTxSidebar">
           <span>＋</span> Добавить операцию
+        </button>
+        <button class="btn btn-secondary btn-block" id="btnBatchTxSidebar">
+          <span>📋</span> Добавить пачкой
         </button>
       </div>
     </aside>
@@ -74,6 +77,7 @@
         </div>
         <div class="topbar-right">
           <button class="btn-icon" id="btnTheme" title="Переключить тему" aria-label="Переключить тему">☀️</button>
+          <button class="btn btn-secondary" id="btnBatchTxTop">📋 Пачкой</button>
           <button class="btn btn-primary" id="btnNewTxTop">＋ Операция</button>
         </div>
       </header>
@@ -236,7 +240,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v3.2</span>
+              <span class="badge app-ver">v3.3</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -369,6 +373,11 @@
           <div class="form-group">
             <label for="txDate">Дата</label>
             <input type="date" id="txDate" class="input" required />
+            <div class="date-chips">
+              <button type="button" class="chip-btn" data-tx-date-offset="0">Сегодня</button>
+              <button type="button" class="chip-btn" data-tx-date-offset="-1">Вчера</button>
+              <button type="button" class="chip-btn" data-tx-date-step="-1">−1д</button>
+            </div>
           </div>
           <div class="form-group">
             <label for="txNote">Комментарий</label>
@@ -559,9 +568,34 @@
       </div>
   </dialog>
 
+  <!-- Модалка: Пачка операций -->
+  <dialog class="modal modal-wide" id="batchModal" closedby="any" aria-labelledby="batchModalTitle">
+    <div class="modal-header">
+      <h2 id="batchModalTitle">Добавить пачкой</h2>
+      <button type="button" class="btn-icon" data-close-modal="batchModal" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="batch-toolbar">
+      <div class="batch-toolbar-controls">
+        <select id="batchAccount" class="select-pill" aria-label="Счёт"></select>
+        <input type="date" id="batchDate" class="input-pill" aria-label="Базовая дата" />
+        <button type="button" class="chip-btn" id="btnBatchToday">Сегодня</button>
+        <button type="button" class="chip-btn" id="btnBatchYest">Вчера</button>
+        <button type="button" class="chip-btn" id="btnBatchMinus1">−1д</button>
+      </div>
+      <div class="tx-totals-inline" id="batchTotals"></div>
+    </div>
+    <div id="batchRows" class="batch-rows"></div>
+    <div class="modal-actions" style="margin-top:16px;">
+      <button type="button" class="btn btn-secondary" id="btnBatchAddRow">＋ Строка</button>
+      <div class="spacer"></div>
+      <button type="button" class="btn btn-secondary" data-close-modal="batchModal">Отмена</button>
+      <button type="button" class="btn btn-primary" id="btnBatchSave">Сохранить всё (0)</button>
+    </div>
+  </dialog>
+
   <div class="toast-container" id="toastContainer"></div>
-  <script src="local_db.js?v=3.2"></script>
-  <script src="app.js?v=3.2"></script>
+  <script src="local_db.js?v=3.3"></script>
+  <script src="app.js?v=3.3"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

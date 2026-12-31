@@ -814,6 +814,79 @@ function openSettleModal(kind, id, person, amount, defaultAccId, direction = "ow
   openModal("settleModal");
 }
 
+// ---------- Batch Modal ----------
+let batchItems = [];
+let batchPrevDate = "";
+
+function shiftISODate(iso, deltaDays) {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? new Date(iso + "T00:00:00") : new Date();
+  base.setDate(base.getDate() + deltaDays);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${base.getFullYear()}-${pad(base.getMonth() + 1)}-${pad(base.getDate())}`;
+}
+
+function makeEmptyBatchRow(dateStr) {
+  const defaultExpCat = state.categories.find((c) => c.type === "expense")?.id || "";
+  return { type: "expense", amount: "", category_id: defaultExpCat, note: "", date: dateStr };
+}
+
+function updateBatchTotals() {
+  let inc = 0;
+  let exp = 0;
+  let valid = 0;
+  for (const it of batchItems) {
+    const val = evalAmountExpr(it.amount);
+    if (Number.isFinite(val) && val > 0) {
+      valid++;
+      if (it.type === "income") inc += val;
+      else exp += val;
+    }
+  }
+  $("batchTotals").innerHTML = `
+    <span style="color:var(--income)">+${fmtMoney(inc)}</span>
+    <span style="color:var(--expense)">−${fmtMoney(exp)}</span>
+  `;
+  $("btnBatchSave").textContent = `Сохранить всё (${valid})`;
+  $("btnBatchSave").disabled = valid === 0;
+}
+
+function renderBatchRows() {
+  const expCats = state.categories.filter((c) => c.type === "expense");
+  const incCats = state.categories.filter((c) => c.type === "income");
+  $("batchRows").innerHTML = batchItems
+    .map((it, i) => {
+      const isExp = it.type === "expense";
+      const cats = isExp ? expCats : incCats;
+      const catOpts = cats
+        .map((c) => `<option value="${c.id}" ${Number(it.category_id) === c.id ? "selected" : ""}>${esc(c.icon)} ${esc(c.name)}</option>`)
+        .join("");
+      return `
+        <div class="batch-row" data-batch-idx="${i}">
+          <button type="button" class="batch-type-btn ${it.type}" data-batch-toggle="${i}" title="Расход / Доход">${isExp ? "−" : "+"}</button>
+          <input type="text" inputmode="decimal" class="input batch-amt" data-batch-field="amount" data-batch-idx="${i}" value="${esc(it.amount)}" placeholder="Сумма" />
+          <select class="select batch-cat" data-batch-field="category_id" data-batch-idx="${i}">${catOpts}</select>
+          <input type="text" class="input batch-note" data-batch-field="note" data-batch-idx="${i}" value="${esc(it.note)}" placeholder="Комментарий" maxlength="300" />
+          <input type="date" class="input batch-date" data-batch-field="date" data-batch-idx="${i}" value="${esc(it.date)}" />
+          <button type="button" class="batch-del-btn" data-batch-del="${i}" aria-label="Удалить строку">✕</button>
+        </div>`;
+    })
+    .join("");
+  updateBatchTotals();
+}
+
+function openBatchModal() {
+  $("batchAccount").innerHTML = state.accounts
+    .map((a) => `<option value="${a.id}">${esc(a.icon)} ${esc(a.name)} (${fmtMoney(a.balance)})</option>`)
+    .join("");
+  const today = todayISO();
+  batchPrevDate = today;
+  $("batchDate").value = today;
+  batchItems = [makeEmptyBatchRow(today), makeEmptyBatchRow(today)];
+  renderBatchRows();
+  openModal("batchModal");
+  setTimeout(() => $("batchRows").querySelector(".batch-amt")?.focus(), 50);
+}
+
 function openAccountModal(acc = null) {
   if (acc) {
     $("accModalTitle").textContent = "Редактировать счёт";
@@ -896,6 +969,124 @@ function initEvents() {
 
   $("btnNewTxSidebar").addEventListener("click", () => openTxModal());
   $("btnNewTxTop").addEventListener("click", () => openTxModal());
+  $("btnBatchTxSidebar").addEventListener("click", () => openBatchModal());
+  $("btnBatchTxTop").addEventListener("click", () => openBatchModal());
+
+  document.querySelectorAll("[data-tx-date-offset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $("txDate").value = shiftISODate(todayISO(), Number(btn.dataset.txDateOffset));
+    });
+  });
+  document.querySelectorAll("[data-tx-date-step]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $("txDate").value = shiftISODate($("txDate").value, Number(btn.dataset.txDateStep));
+    });
+  });
+
+  // Batch modal events
+  const applyBatchBaseDate = (newDate) => {
+    $("batchDate").value = newDate;
+    batchItems.forEach((it) => {
+      if (it.date === batchPrevDate) it.date = newDate;
+    });
+    batchPrevDate = newDate;
+    renderBatchRows();
+  };
+  $("batchDate").addEventListener("change", (e) => applyBatchBaseDate(e.target.value));
+  $("btnBatchToday").addEventListener("click", () => applyBatchBaseDate(todayISO()));
+  $("btnBatchYest").addEventListener("click", () => applyBatchBaseDate(shiftISODate(todayISO(), -1)));
+  $("btnBatchMinus1").addEventListener("click", () => applyBatchBaseDate(shiftISODate($("batchDate").value, -1)));
+
+  $("btnBatchAddRow").addEventListener("click", () => {
+    const lastDate = batchItems[batchItems.length - 1]?.date || $("batchDate").value;
+    batchItems.push(makeEmptyBatchRow(lastDate));
+    renderBatchRows();
+    const amts = $("batchRows").querySelectorAll(".batch-amt");
+    amts[amts.length - 1]?.focus();
+  });
+
+  $("batchRows").addEventListener("click", (e) => {
+    const toggleBtn = e.target.closest("[data-batch-toggle]");
+    if (toggleBtn) {
+      const idx = Number(toggleBtn.dataset.batchToggle);
+      const it = batchItems[idx];
+      it.type = it.type === "expense" ? "income" : "expense";
+      it.category_id = state.categories.find((c) => c.type === it.type)?.id || "";
+      renderBatchRows();
+      return;
+    }
+    const delBtn = e.target.closest("[data-batch-del]");
+    if (delBtn) {
+      if (batchItems.length <= 1) {
+        batchItems[0] = makeEmptyBatchRow($("batchDate").value);
+      } else {
+        batchItems.splice(Number(delBtn.dataset.batchDel), 1);
+      }
+      renderBatchRows();
+    }
+  });
+
+  $("batchRows").addEventListener("input", (e) => {
+    const field = e.target.dataset?.batchField;
+    if (!field) return;
+    const idx = Number(e.target.dataset.batchIdx);
+    if (!batchItems[idx]) return;
+    batchItems[idx][field] = e.target.value;
+    if (field === "amount") updateBatchTotals();
+  });
+
+  $("batchRows").addEventListener("change", (e) => {
+    const field = e.target.dataset?.batchField;
+    if (!field) return;
+    const idx = Number(e.target.dataset.batchIdx);
+    if (!batchItems[idx]) return;
+    batchItems[idx][field] = e.target.value;
+  });
+
+  $("batchRows").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.dataset?.batchField === "note") {
+      e.preventDefault();
+      $("btnBatchAddRow").click();
+    }
+  });
+
+  $("btnBatchSave").addEventListener("click", async () => {
+    const account_id = Number($("batchAccount").value);
+    const payloadItems = [];
+    for (let i = 0; i < batchItems.length; i++) {
+      const it = batchItems[i];
+      if (!String(it.amount || "").trim()) continue;
+      const amt = evalAmountExpr(it.amount);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        toast(`Некорректная сумма в строке ${i + 1}`, "error");
+        return;
+      }
+      payloadItems.push({
+        type: it.type,
+        amount: amt,
+        category_id: Number(it.category_id),
+        account_id,
+        date: it.date || $("batchDate").value,
+        note: String(it.note || "").trim(),
+      });
+    }
+    if (payloadItems.length === 0) {
+      toast("Введите хотя бы одну сумму", "error");
+      return;
+    }
+    try {
+      const res = await api("/api/transactions/batch", {
+        method: "POST",
+        body: JSON.stringify({ items: payloadItems }),
+      });
+      toast(`Добавлено операций: ${res.inserted}`, "success");
+      closeModal("batchModal");
+      await refreshAll();
+      maybeAutoSync();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
     btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));

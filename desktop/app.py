@@ -505,6 +505,24 @@ class FinanceDB:
             tx_id = cur.lastrowid
         return self._get_transaction(tx_id)
 
+    def create_transactions_batch(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not isinstance(items, list) or not items:
+            raise ValueError("Список операций пуст.")
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        created_ids: list[int] = []
+        with self._lock, self._connect() as conn:
+            for item in items:
+                tx_type, amount, category_id, account_id, to_account_id, date_str, note, debt_amount, debt_person, debt_settled = self._validate_tx_payload(conn, item)
+                cur = conn.execute(
+                    """
+                    INSERT INTO transactions (type, amount, category_id, account_id, to_account_id, date, note, debt_amount, debt_person, debt_settled, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (tx_type, amount, category_id, account_id, to_account_id, date_str, note, debt_amount, debt_person, debt_settled, now),
+                )
+                created_ids.append(int(cur.lastrowid))
+        return [self._get_transaction(tid) for tid in created_ids]
+
     def _get_transaction(self, tx_id: int) -> dict[str, Any]:
         with self._lock, self._connect() as conn:
             row = conn.execute(
@@ -1178,6 +1196,10 @@ def make_handler(db: FinanceDB, static_dir: Path):
                 if path == "/api/transactions":
                     tx = db.create_transaction(self._read_json())
                     self._send_json(201, tx)
+                elif path == "/api/transactions/batch":
+                    body = self._read_json()
+                    created = db.create_transactions_batch(body.get("items", []))
+                    self._send_json(201, {"inserted": len(created), "items": created})
                 elif path == "/api/accounts":
                     acc = db.create_account(self._read_json())
                     self._send_json(201, acc)

@@ -1029,6 +1029,113 @@ dialog.modal::backdrop {
 .toast.error { border-color: var(--expense); color: var(--expense); }
 .toast.success { border-color: var(--income); }
 
+/* Date chips & Batch Modal */
+.date-chips {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.chip-btn {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.chip-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+dialog.modal.modal-wide {
+  width: min(820px, calc(100vw - 28px));
+}
+
+.batch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.batch-toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.batch-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.batch-row {
+  display: grid;
+  grid-template-columns: 38px 115px 175px 1fr 135px 32px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.batch-row .input,
+.batch-row .select {
+  padding: 7px 10px;
+  background: var(--bg-card);
+  border-color: var(--border);
+}
+
+.batch-type-btn {
+  height: 35px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.batch-type-btn.expense { color: var(--expense); border-color: rgba(244, 63, 94, 0.35); }
+.batch-type-btn.income { color: var(--income); border-color: rgba(16, 185, 129, 0.35); }
+
+.batch-del-btn {
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-weight: 700;
+  border-radius: 6px;
+}
+.batch-del-btn:hover { color: var(--expense); background: var(--expense-bg); }
+
+@media (max-width: 768px) {
+  .batch-row {
+    grid-template-columns: 38px 1fr 1fr 32px;
+  }
+  .batch-row .batch-cat { grid-column: 1 / 3; }
+  .batch-row .batch-note { grid-column: 3 / 5; }
+  .batch-row .batch-date { grid-column: 1 / 4; }
+}
+
 /* Mobile Nav */
 .mobile-nav { display: none; }
 
