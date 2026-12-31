@@ -166,6 +166,27 @@ function renderDashboard() {
   $("kpiNet").style.color = s.net >= 0 ? "var(--income)" : "var(--expense)";
   $("kpiSavingsRate").textContent = `Норма сбережений: ${s.savings_rate}%`;
 
+  // Тултип доходов по категориям на KPI-карточке
+  const incCats = (s.income_by_category || []).filter((c) => c.total > 0);
+  const incTip = $("incomeKpiTooltip");
+  if (incTip) {
+    if (incCats.length > 0) {
+      incTip.innerHTML =
+        `<div class="chart-tooltip-title">Доходы по категориям</div>` +
+        incCats
+          .map(
+            (c) => `
+          <div class="chart-tooltip-row">
+            <span>${esc(c.icon)} ${esc(c.name)}</span>
+            <span style="color:var(--income);font-weight:700">+${fmtMoney(c.total)}</span>
+          </div>`
+          )
+          .join("");
+    } else {
+      incTip.innerHTML = `<div class="muted">Нет доходов за период</div>`;
+    }
+  }
+
   // Счета
   $("dashboardAccounts").innerHTML = state.accounts
     .map(
@@ -210,8 +231,10 @@ function renderDonut() {
     .map((c) => {
       const frac = c.total / total;
       const dash = frac * circ;
-      const svg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${esc(c.color)}" stroke-width="22"
-        stroke-dasharray="${dash} ${circ - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})" />`;
+      const pct = Math.round(frac * 100);
+      const svg = `<circle class="donut-seg" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${esc(c.color)}" stroke-width="22"
+        stroke-dasharray="${dash} ${circ - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})"
+        data-seg-label="${esc(c.icon + " " + c.name)}" data-seg-val="${fmtMoney(c.total)} (${pct}%)" />`;
       offset += dash;
       return svg;
     })
@@ -235,12 +258,30 @@ function renderDonut() {
     <div class="donut-svg-wrap">
       <svg viewBox="0 0 170 170" width="170" height="170">${circles}</svg>
       <div class="donut-center">
-        <div class="donut-center-label">${state.donutMode === "expense" ? "Расходы" : "Доходы"}</div>
-        <div class="donut-center-val">${fmtMoney(total)}</div>
+        <div class="donut-center-label" id="donutCenterLabel">${state.donutMode === "expense" ? "Расходы" : "Доходы"}</div>
+        <div class="donut-center-val" id="donutCenterVal">${fmtMoney(total)}</div>
       </div>
     </div>
     <div class="donut-legend">${legend}</div>
   `;
+
+  const defLabel = state.donutMode === "expense" ? "Расходы" : "Доходы";
+  const defVal = fmtMoney(total);
+  container.querySelectorAll(".donut-seg").forEach((seg) => {
+    const show = () => {
+      $("donutCenterLabel").textContent = seg.dataset.segLabel;
+      $("donutCenterVal").textContent = seg.dataset.segVal;
+    };
+    seg.addEventListener("mouseenter", show);
+    seg.addEventListener("click", (e) => {
+      e.stopPropagation();
+      show();
+    });
+  });
+  container.querySelector("svg")?.addEventListener("mouseleave", () => {
+    $("donutCenterLabel").textContent = defLabel;
+    $("donutCenterVal").textContent = defVal;
+  });
 }
 
 function renderBarChart() {
@@ -1113,6 +1154,19 @@ function initEvents() {
     state.dateTo = e.target.value;
     await refreshAll();
   });
+
+  // Income KPI card hover/tap tooltip
+  const incCard = $("kpiIncomeCard");
+  const incTip = $("incomeKpiTooltip");
+  if (incCard && incTip) {
+    incCard.addEventListener("mouseenter", () => incTip.classList.remove("hidden"));
+    incCard.addEventListener("mouseleave", () => incTip.classList.add("hidden"));
+    incCard.addEventListener("click", (e) => {
+      e.stopPropagation();
+      incTip.classList.toggle("hidden");
+    });
+    document.addEventListener("click", () => incTip.classList.add("hidden"));
+  }
 
   // Donut toggle
   document.querySelectorAll("#donutMode .seg-btn").forEach((btn) => {

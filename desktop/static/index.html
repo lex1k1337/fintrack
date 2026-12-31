@@ -18,7 +18,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.3</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.4</span></div>
         </div>
       </div>
 
@@ -87,10 +87,11 @@
             <div class="kpi-value" id="kpiBalance">0 ₽</div>
             <div class="kpi-sub">По всем счетам</div>
           </div>
-          <div class="kpi-card kpi-income">
+          <div class="kpi-card kpi-income" id="kpiIncomeCard">
             <div class="kpi-label">Доходы</div>
             <div class="kpi-value" id="kpiIncome">0 ₽</div>
             <div class="kpi-sub" id="kpiIncomeSub">За выбранный период</div>
+            <div class="chart-tooltip hidden" id="incomeKpiTooltip"></div>
           </div>
           <div class="kpi-card kpi-expense">
             <div class="kpi-label">Расходы</div>
@@ -237,7 +238,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v3.3</span>
+              <span class="badge app-ver">v3.4</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>

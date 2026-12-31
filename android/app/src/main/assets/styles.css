@@ -412,13 +412,32 @@ input[type="number"] {
   border: 1px solid var(--border);
   border-radius: 14px;
   margin-bottom: 16px;
-  overflow: hidden;
   box-shadow: var(--shadow);
 }
 
 .kpi-card {
+  position: relative;
   padding: 18px 22px;
   border-right: 1px solid var(--border);
+}
+
+.kpi-income {
+  cursor: pointer;
+}
+
+.kpi-income .chart-tooltip {
+  top: calc(100% + 6px);
+  left: 50%;
+  min-width: 230px;
+}
+
+.donut-seg {
+  cursor: pointer;
+  transition: opacity 0.15s ease, stroke-width 0.15s ease;
+}
+.donut-seg:hover {
+  opacity: 0.85;
+  stroke-width: 25;
 }
 
 .kpi-card:last-child {

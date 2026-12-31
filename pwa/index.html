@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <title>FinTrack — Учёт личных финансов</title>
-  <link rel="stylesheet" href="styles.css?v=3.3" />
+  <link rel="stylesheet" href="styles.css?v=3.4" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
         <div class="brand-logo">💎</div>
         <div>
           <div class="brand-name">FinTrack</div>
-          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.3</span></div>
+          <div class="brand-sub">Личные финансы · <span class="app-ver">v3.4</span></div>
         </div>
       </div>
 
@@ -90,10 +90,11 @@
             <div class="kpi-value" id="kpiBalance">0 ₽</div>
             <div class="kpi-sub">По всем счетам</div>
           </div>
-          <div class="kpi-card kpi-income">
+          <div class="kpi-card kpi-income" id="kpiIncomeCard">
             <div class="kpi-label">Доходы</div>
             <div class="kpi-value" id="kpiIncome">0 ₽</div>
             <div class="kpi-sub" id="kpiIncomeSub">За выбранный период</div>
+            <div class="chart-tooltip hidden" id="incomeKpiTooltip"></div>
           </div>
           <div class="kpi-card kpi-expense">
             <div class="kpi-label">Расходы</div>
@@ -240,7 +241,7 @@
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <h2>Основные настройки</h2>
-              <span class="badge app-ver">v3.3</span>
+              <span class="badge app-ver">v3.4</span>
             </div>
             <div class="form-group">
               <label for="settingCurrency">Валюта отображения</label>
@@ -594,8 +595,8 @@
   </dialog>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="local_db.js?v=3.3"></script>
-  <script src="app.js?v=3.3"></script>
+  <script src="local_db.js?v=3.4"></script>
+  <script src="app.js?v=3.4"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
